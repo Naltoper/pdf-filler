@@ -1,0 +1,540 @@
+/**
+ * Runs the real Apps Script files against an in-memory workbook.
+ * Nothing here is copied into Google: the project to paste is apps-script/ only.
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import { buildWorkbook, buildShiftedTopicWorkbook, createRuntime, SAMPLE_PROJECTS } from './gas-runtime.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const appDir = path.join(root, 'apps-script');
+const filesOnDisk = fs.readdirSync(appDir).sort();
+
+let passed = 0;
+
+function check(name, fn) {
+  try {
+    fn();
+    passed += 1;
+    console.log('  ok  ' + name);
+  } catch (err) {
+    console.error('  FAIL  ' + name);
+    console.error(err && err.stack ? err.stack : err);
+    process.exitCode = 1;
+  }
+}
+
+function must(result, label) {
+  if (!result || result.ok !== true) {
+    throw new Error(label + ' failed: ' + (result && result.error ? result.error : 'no result'));
+  }
+  return result.data;
+}
+
+function column(schema, label) {
+  const found = schema.find(col => col.label === label);
+  assert.ok(found, 'Column not found: ' + label);
+  return found;
+}
+
+function sheetCell(master, sheetName, row, col) {
+  const sheet = master.sheets.find(item => item.name === sheetName);
+  assert.ok(sheet, 'Sheet not found: ' + sheetName);
+  const line = sheet.cells[row - 1] || [];
+  return line[col - 1] || { v: '', f: '', dv: null };
+}
+
+function loadApp(workbook) {
+  const files = {
+    Index: fs.readFileSync(path.join(appDir, 'Index.html'), 'utf8'),
+    Styles: fs.readFileSync(path.join(appDir, 'Styles.html'), 'utf8')
+  };
+  const code = fs.readFileSync(path.join(appDir, 'Code.gs'), 'utf8');
+  const runtime = createRuntime(files, {
+    workbook,
+    console: {
+      log() {},
+      info() {},
+      warn() {},
+      error() {}
+    }
+  });
+  const context = vm.createContext(runtime.sandbox);
+  vm.runInContext(code + `
+this.__app = {
+  doGet: doGet,
+  include: include,
+  onEdit: onEdit,
+  warmPortfolioCache: warmPortfolioCache,
+  apiBootstrap: apiBootstrap,
+  apiSyncLiveState: apiSyncLiveState,
+  apiSetDemoScope: apiSetDemoScope,
+  apiGetTabData: apiGetTabData,
+  apiSaveProject: apiSaveProject,
+  apiAdminMilestoneAction: apiAdminMilestoneAction,
+  apiAdminUsersAction: apiAdminUsersAction,
+  apiSearchPeople: apiSearchPeople
+};
+`, context, { filename: 'Code.gs' });
+  return { app: runtime.sandbox.__app, state: runtime.state, master: runtime.master, sandbox: runtime.sandbox };
+}
+
+console.log('Apps Script files');
+
+check('the paste folder contains exactly the four Apps Script files', () => {
+  assert.deepEqual(filesOnDisk, ['Code.gs', 'Index.html', 'Styles.html', 'appsscript.json']);
+});
+
+check('appsscript.json enables the V8 runtime, Sheets and People', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(appDir, 'appsscript.json'), 'utf8'));
+  assert.equal(manifest.runtimeVersion, 'V8');
+  assert.equal(manifest.timeZone, 'Europe/Paris');
+  const services = manifest.dependencies.enabledAdvancedServices.map(item => item.userSymbol).sort();
+  assert.deepEqual(services, ['People', 'Sheets']);
+});
+
+check('Index.html pulls Styles in, and both client scripts parse', () => {
+  const html = fs.readFileSync(path.join(appDir, 'Index.html'), 'utf8');
+  assert.match(html, /<\?!=\s*include\('Styles'\);\s*\?>/);
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.equal(scripts.length, 2);
+  for (const script of scripts) {
+    new Function(script[1]);
+  }
+});
+
+check('Styles.html is a single stylesheet with balanced braces', () => {
+  const css = fs.readFileSync(path.join(appDir, 'Styles.html'), 'utf8');
+  assert.ok(css.includes('--brand-green'));
+  assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length);
+  assert.ok(css.trim().endsWith('</style>'));
+  assert.match(css, /left:\s*236px/);
+  assert.match(css, /width:\s*104px/);
+  assert.match(css, /width:\s*132px/);
+  assert.match(css, /\.chip-type-ops/);
+  assert.match(css, /\.chip-type-alt-4/);
+});
+
+check('topic roles do not fall back to a column number, and technical ids stay', () => {
+  const code = fs.readFileSync(path.join(appDir, 'Code.gs'), 'utf8');
+  const html = fs.readFileSync(path.join(appDir, 'Index.html'), 'utf8');
+  assert.equal(code.includes('V5_'), false);
+  assert.match(code, /V6_/);
+  assert.equal(code.includes('|| schema[0]'), false);
+  assert.equal(code.includes('|| schema[1]'), false);
+  assert.equal(html.includes('|| schema[1]'), false);
+  assert.equal(html.includes("/^project name$/i"), false);
+  assert.match(code, /id:\s*'PROJECTS'/);
+  assert.match(code, /label:\s*'Topics'/);
+  assert.match(code, /Call For Proj\./);
+  assert.match(html, /id="projectsTable"/);
+  assert.match(html, /id="projectOverlay"/);
+  assert.match(html, /openProjectRowModal/);
+  assert.match(html, /apiSaveProject/);
+  assert.match(html, /filterType/);
+  assert.match(html, /function getTopicTypeVisual/);
+  assert.match(html, /S&S Topics Portfolio/);
+});
+
+console.log('Local workbook, same Code.gs');
+
+const full = loadApp(buildWorkbook({ withSystemSheets: true, projects: SAMPLE_PROJECTS }));
+const { app, state, master, sandbox } = full;
+
+check('doGet inlines Styles and serves the portfolio page', () => {
+  const page = app.doGet().getContent();
+  assert.match(page, /S&amp;S Topics Portfolio/);
+  assert.match(page, /--brand-green:\s*#146C2E/);
+  assert.equal(page.includes("<?!="), false);
+  assert.match(app.include('Styles'), /<style>/);
+});
+
+let boot;
+let schema;
+let headerSig;
+
+check('bootstrap reads the stand-in sheet through the Sheets API path', () => {
+  boot = must(app.apiBootstrap(), 'bootstrap');
+  assert.equal(boot.isLiveSynced, true);
+  assert.equal(boot.user.role, 'ADMIN');
+  assert.equal(boot.user.isAdmin, true);
+  assert.equal(boot.realUser.email, 'admin.deploy@airbus.com');
+  assert.equal(boot.initialTab.rows.length, 3);
+  assert.equal(boot.milestones.length, 6);
+  assert.equal(boot.milestones[0].id, 'PROJECTS');
+  assert.equal(boot.milestones[0].label, 'Topics');
+  assert.equal(boot.appInfo.mainSheetName, 'S&S Projects Database');
+  assert.ok(boot.initialTab.missingRoles.includes('TOPIC_TYPE'));
+  assert.equal(boot.milestones.find(item => item.id === 'FC1').status, 'LOCKED');
+  schema = boot.initialTab.schema;
+  headerSig = boot.initialTab.headerSig;
+  const name = column(schema, 'Project Name');
+  const owner = column(schema, 'Dpt Owner 3D');
+  const status = column(schema, 'Status');
+  const active = column(schema, 'Active');
+  const opex = column(schema, 'Opex 2026');
+  const rollup = column(schema, 'Opex rollup 2026');
+  const description = column(schema, 'Description');
+  assert.equal(owner.is3DigitKey, true);
+  assert.equal(schema[0].isPrimaryKey, true);
+  assert.equal(schema[0].role, 'ID');
+  assert.equal(name.role, 'NAME');
+  assert.equal(owner.role, 'OWNER_3D');
+  assert.equal(status.type, 'select');
+  assert.deepEqual(status.options, ['Draft', 'Go', 'Hold']);
+  assert.equal(active.type, 'checkbox');
+  assert.equal(opex.type, 'number');
+  assert.equal(opex.finYear, 2026);
+  assert.equal(opex.finMetric, 'OPEX');
+  assert.equal(description.type, 'textarea');
+  assert.equal(rollup.isTemplateFormula, true);
+  assert.ok(boot.initialTab.categories.some(cat => cat.title === 'PROJECT BASICS'));
+  assert.ok(boot.initialTab.categories.some(cat => cat.title === 'BUDGET'));
+  assert.ok(boot.initialTab.distinct3Digits.includes('ESA'));
+  assert.equal(name.label, 'Project Name');
+});
+
+check('a second open is served from cache', () => {
+  const again = must(app.apiBootstrap(), 'warm bootstrap');
+  assert.equal(again.isLiveSynced, false);
+  assert.equal(again.initialTab._fromCache, true);
+  assert.equal(again.initialTab.rows.length, 3);
+});
+
+check('an update writes only the changed cells and keeps formulas', () => {
+  const name = column(schema, 'Project Name');
+  const opex = column(schema, 'Opex 2026');
+  const active = column(schema, 'Active');
+  const date = column(schema, 'Start Date');
+  const row = boot.initialTab.rows.find(item => item._id === 'ES-0002');
+  const saved = must(app.apiSaveProject({
+    mode: 'UPDATE',
+    projectId: 'ES-0002',
+    rowHint: row._row,
+    expectedHeaderSig: headerSig,
+    baseValuesByKey: {
+      [name.key]: row.v[name.idx],
+      [opex.key]: row.v[opex.idx],
+      [active.key]: row.v[active.idx],
+      [date.key]: row.v[date.idx]
+    },
+    valuesByKey: {
+      [name.key]: 'Avionics bay',
+      [opex.key]: '1 200,5',
+      [active.key]: 'Yes',
+      [date.key]: '2026-05-01'
+    }
+  }), 'update');
+  assert.match(saved.message, /ES-0002/);
+  assert.equal(saved.projectRow.v[name.idx], 'Avionics bay');
+  assert.equal(saved.projectRow.v[opex.idx], 1200.5);
+  assert.equal(saved.projectRow.v[active.idx], true);
+  assert.equal(saved.projectRow.v[date.idx], '2026-05-01');
+  assert.equal(saved.projectRow.v[column(schema, 'Description').idx], 'Cockpit suite');
+  assert.equal(sheetCell(master, 'S&S Projects Database', row._row, 10).f, '=I' + row._row);
+});
+
+check('text that starts with = is stored as text and an existing formula stays a formula', () => {
+  const name = column(schema, 'Project Name');
+  const description = column(schema, 'Description');
+  const rollup = column(schema, 'Opex rollup 2026');
+  const row = boot.initialTab.rows.find(item => item._id === 'ES-0001');
+  const literal = '=IMPORTRANGE("elsewhere","A1")';
+  const saved = must(app.apiSaveProject({
+    mode: 'UPDATE',
+    projectId: 'ES-0001',
+    rowHint: row._row,
+    expectedHeaderSig: headerSig,
+    baseValuesByKey: {
+      [name.key]: row.v[name.idx],
+      [description.key]: row.v[description.idx]
+    },
+    valuesByKey: {
+      [name.key]: literal,
+      [description.key]: '+33 1 23 45 67 89'
+    }
+  }), 'literal save');
+  const nameCell = sheetCell(master, 'S&S Projects Database', row._row, name.idx + 1);
+  const descCell = sheetCell(master, 'S&S Projects Database', row._row, description.idx + 1);
+  const rollupCell = sheetCell(master, 'S&S Projects Database', row._row, rollup.idx + 1);
+  assert.equal(nameCell.f, '');
+  assert.equal(nameCell.v, literal);
+  assert.equal(saved.projectRow.v[name.idx], literal);
+  assert.equal(descCell.f, '');
+  assert.equal(descCell.v, '+33 1 23 45 67 89');
+  assert.match(rollupCell.f, /^=/);
+
+  const again = must(app.apiSaveProject({
+    mode: 'UPDATE',
+    projectId: 'ES-0001',
+    rowHint: row._row,
+    expectedHeaderSig: headerSig,
+    baseValuesByKey: { [name.key]: literal },
+    valuesByKey: { [name.key]: literal }
+  }), 'literal resave');
+  assert.match(again.message, /No changes detected/);
+  assert.equal(sheetCell(master, 'S&S Projects Database', row._row, name.idx + 1).f, '');
+});
+
+check('a stale edit is rejected and does not overwrite the sheet', () => {
+  const name = column(schema, 'Project Name');
+  const row = boot.initialTab.rows.find(item => item._id === 'ES-0002');
+  const denied = app.apiSaveProject({
+    mode: 'UPDATE',
+    projectId: 'ES-0002',
+    expectedHeaderSig: headerSig,
+    baseValuesByKey: { [name.key]: 'Avionics' },
+    valuesByKey: { [name.key]: 'Somebody else' }
+  });
+  assert.equal(denied.ok, false);
+  assert.match(denied.error, /Conflict detected/);
+  assert.equal(sheetCell(master, 'S&S Projects Database', row._row, 2).v, 'Avionics bay');
+});
+
+check('a column signature from an older screen blocks the save', () => {
+  const name = column(schema, 'Project Name');
+  const before = sheetCell(master, 'S&S Projects Database', 6, 2).v;
+  const denied = app.apiSaveProject({
+    mode: 'UPDATE',
+    projectId: 'ES-0002',
+    expectedHeaderSig: 'stale-signature',
+    valuesByKey: { [name.key]: 'Should not land' }
+  });
+  assert.equal(denied.ok, false);
+  assert.match(denied.error, /columns were modified/);
+  assert.equal(sheetCell(master, 'S&S Projects Database', 6, 2).v, before);
+});
+
+check('an editor can change and create projects only inside the allowed 3Digit', () => {
+  state.activeEmail = 'editor.esa@airbus.com';
+  const name = column(schema, 'Project Name');
+  const owner = column(schema, 'Dpt Owner 3D');
+  const outside = app.apiSaveProject({
+    mode: 'UPDATE',
+    projectId: 'ES-0004',
+    expectedHeaderSig: headerSig,
+    valuesByKey: { [name.key]: 'Taken' }
+  });
+  assert.equal(outside.ok, false);
+  assert.match(outside.error, /outside your current scope/);
+
+  const inside = must(app.apiSaveProject({
+    mode: 'UPDATE',
+    projectId: 'ES-0002',
+    expectedHeaderSig: headerSig,
+    valuesByKey: { [name.key]: 'Avionics bay 2' }
+  }), 'editor update');
+  assert.equal(inside.projectRow._3d, 'ESA');
+
+  const wrongDept = app.apiSaveProject({
+    mode: 'CREATE',
+    expectedHeaderSig: headerSig,
+    valuesByKey: { [name.key]: 'Out of scope', [owner.key]: 'ESV' }
+  });
+  assert.equal(wrongDept.ok, false);
+  assert.match(wrongDept.error, /Insufficient permissions/);
+
+  const created = must(app.apiSaveProject({
+    mode: 'CREATE',
+    expectedHeaderSig: headerSig,
+    valuesByKey: {
+      [name.key]: 'Cabin lighting',
+      [owner.key]: 'ESA',
+      [column(schema, 'Description').key]: 'Local test project'
+    }
+  }), 'editor create');
+  assert.equal(created.projectRow._id, 'ES-0005');
+  assert.equal(created.projectRow._3d, 'ESA');
+  assert.equal(sheetCell(master, 'S&S Projects Database', created.projectRow._row, 10).f, '=I' + created.projectRow._row);
+  assert.equal(sheetCell(master, '_SYS_SNAPSHOTS', 2, 11).v, 5);
+});
+
+check('a viewer cannot write', () => {
+  state.activeEmail = 'viewer@airbus.com';
+  const denied = app.apiSaveProject({
+    mode: 'UPDATE',
+    projectId: 'ES-0002',
+    expectedHeaderSig: headerSig,
+    valuesByKey: { [column(schema, 'Project Name').key]: 'Nope' }
+  });
+  assert.equal(denied.ok, false);
+  assert.match(denied.error, /Update denied|Insufficient permissions/);
+});
+
+check('demo mode narrows the real admin, then resets', () => {
+  state.activeEmail = 'admin.deploy@airbus.com';
+  try {
+    const asEditor = must(app.apiSetDemoScope({ active: true, role: 'EDITOR', allowed3Digits: ['EST'] }), 'demo on');
+    assert.equal(asEditor.user.role, 'EDITOR');
+    assert.equal(asEditor.user.isDemoMode, true);
+    assert.equal(asEditor.user.allowed3Digits.join(','), 'EST');
+    const blocked = app.apiSaveProject({
+      mode: 'UPDATE',
+      projectId: 'ES-0002',
+      expectedHeaderSig: headerSig,
+      valuesByKey: { [column(schema, 'Project Name').key]: 'Demo should not write ESA' }
+    });
+    assert.equal(blocked.ok, false);
+    const adminAction = app.apiAdminUsersAction({ action: 'LIST' });
+    assert.equal(adminAction.ok, false);
+  } finally {
+    state.activeEmail = 'admin.deploy@airbus.com';
+    const reset = must(app.apiSetDemoScope({ role: 'RESET' }), 'demo reset');
+    assert.equal(reset.user.role, 'ADMIN');
+    assert.equal(reset.user.isDemoMode, false);
+  }
+});
+
+check('an admin can add and remove users, but not their own account', () => {
+  const added = must(app.apiAdminUsersAction({
+    action: 'UPSERT',
+    userRecord: { email: 'lea.martin@airbus.com', role: 'EDITOR', allowed3Digits: ['ESL'], displayName: 'Lea Martin' }
+  }), 'upsert');
+  assert.ok(added.users.some(user => user.email === 'lea.martin@airbus.com' && user.allowed3Digits.includes('ESL')));
+  const removed = must(app.apiAdminUsersAction({ action: 'DELETE', email: 'viewer@airbus.com' }), 'delete');
+  assert.equal(removed.users.some(user => user.email === 'viewer@airbus.com'), false);
+  const suicide = app.apiAdminUsersAction({ action: 'DELETE', email: 'admin.deploy@airbus.com' });
+  assert.equal(suicide.ok, false);
+  assert.match(suicide.error, /cannot delete your own/);
+});
+
+check('freezing a milestone publishes a read-only copy, and locking hides it again', () => {
+  const frozen = must(app.apiAdminMilestoneAction({ milestoneId: 'FC1', action: 'FREEZE' }), 'freeze');
+  assert.match(frozen.message, /FC1/);
+  const fc1 = frozen.milestones.find(item => item.id === 'FC1');
+  assert.equal(fc1.status, 'UNLOCKED');
+  assert.ok(fc1.fileId);
+  assert.deepEqual(
+    master.sheets.map(sheet => sheet.name).sort(),
+    ['S&S Projects Database', '_SYS_SNAPSHOTS', '_SYS_USERS']
+  );
+  const copy = [...state.workbooks.values()].find(workbook => workbook.id === fc1.fileId);
+  assert.deepEqual(copy.sheets.map(sheet => sheet.name), ['S&S Projects Database']);
+
+  const tab = must(app.apiGetTabData('FC1'), 'read snapshot');
+  assert.equal(tab.isReadOnlyTab, true);
+  assert.ok(tab.rows.some(row => row._id === 'ES-0005'));
+  assert.ok(tab.snapshotInfo.fileUrl);
+
+  state.activeEmail = 'editor.esa@airbus.com';
+  const hidden = must(app.apiGetTabData('FC1'), 'editor snapshot');
+  assert.equal(hidden.snapshotInfo.fileUrl, '');
+  state.activeEmail = 'admin.deploy@airbus.com';
+
+  const locked = must(app.apiAdminMilestoneAction({ milestoneId: 'fc1', action: 'LOCK' }), 'lock');
+  const denied = app.apiGetTabData('FC1');
+  assert.equal(denied.ok, false);
+  assert.match(denied.error, /locked/);
+  assert.equal(locked.milestones.find(item => item.id === 'FC1').status, 'LOCKED');
+});
+
+check('directory search is admin-only and merges the sheet with the directory', () => {
+  const found = must(app.apiSearchPeople('lea'), 'search');
+  assert.ok(found.suggestions.some(person => person.email === 'lea.martin@airbus.com' && person.existingRole === 'EDITOR'));
+  state.activeEmail = 'editor.esa@airbus.com';
+  const denied = app.apiSearchPeople('lea');
+  assert.equal(denied.ok, false);
+  state.activeEmail = 'admin.deploy@airbus.com';
+});
+
+check('a manual ID edit warns on a bad format and on a duplicate', () => {
+  const fresh = loadApp(buildWorkbook({ withSystemSheets: false, projects: SAMPLE_PROJECTS }));
+  const booted = must(fresh.app.apiBootstrap(), 'fresh bootstrap');
+  assert.equal(booted.initialTab.rows.length, 3);
+  assert.ok(fresh.master.sheets.some(sheet => sheet.name === '_SYS_USERS'));
+  assert.ok(fresh.master.sheets.some(sheet => sheet.name === '_SYS_SNAPSHOTS'));
+  const ss = fresh.sandbox.SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('S&S Projects Database');
+  sheet.getRange(6, 1).setValue('abc');
+  fresh.app.onEdit({ range: sheet.getRange(6, 1), source: ss });
+  assert.ok(fresh.state.toasts.some(toast => /Non-standard ID format/.test(toast.title)));
+  sheet.getRange(6, 1).setValue('ES-0001');
+  fresh.app.onEdit({ range: sheet.getRange(6, 1), source: ss });
+  assert.ok(fresh.state.toasts.some(toast => /Duplicate ID/.test(toast.title)));
+  fresh.app.warmPortfolioCache();
+});
+
+check('the live sync entry point still returns the projects after the edits', () => {
+  const live = must(app.apiSyncLiveState({ forceSchema: true }), 'sync');
+  assert.equal(live.isLiveSynced, true);
+  assert.ok(live.liveTab.rows.some(row => row._id === 'ES-0005'));
+  assert.ok(live.liveTab.rows.some(row => row.v[column(schema, 'Project Name').idx] === 'Avionics bay 2'));
+});
+
+check('a renamed master tab is found by sheet id, and a foreign tab is not', () => {
+  const renamed = loadApp(buildWorkbook({ withSystemSheets: true, projects: SAMPLE_PROJECTS }));
+  renamed.master.sheets[0].name = 'Working Topics Copy';
+  const synced = must(renamed.app.apiSyncLiveState({ forceSchema: true }), 'renamed sync');
+  assert.equal(synced.appInfo.mainSheetName, 'Working Topics Copy');
+  assert.equal(synced.liveTab.rows.length, 3);
+
+  const foreign = loadApp(buildWorkbook({ withSystemSheets: true, projects: SAMPLE_PROJECTS }));
+  foreign.master.sheets[0].name = 'Working Topics Copy';
+  foreign.master.sheets[0].sheetId = 999;
+  const missed = foreign.app.apiSyncLiveState({ forceSchema: true });
+  assert.equal(missed.ok, false);
+});
+
+check('Topic type in column B does not steal Topic Name, and a blank type is refused', () => {
+  const shifted = loadApp(buildShiftedTopicWorkbook());
+  const opened = must(shifted.app.apiBootstrap(), 'shifted bootstrap');
+  const cols = opened.initialTab.schema;
+  const byRole = role => cols.find(col => col.role === role);
+  assert.equal(byRole('ID').label, 'Topic ID S&S');
+  assert.equal(byRole('ID').idx, 2);
+  assert.equal(byRole('TOPIC_TYPE').idx, 1);
+  assert.equal(byRole('NAME').idx, 3);
+  assert.equal(byRole('OWNER_3D').label, 'Dpt Owner 3D');
+  assert.equal(byRole('FORUM').label, 'Forum');
+  assert.equal(byRole('FUNDING_L1').label, 'Funding Level 1');
+  assert.equal(cols.some(col => col.label === 'Project ID internal' && col.role === 'ID'), false);
+  assert.equal(cols.some(col => col.label === 'Forum 2027' && col.role), false);
+  assert.equal(cols.some(col => col.label === 'Funding Level 1 2027' && col.role), false);
+  assert.equal(cols.some(col => col.label === 'Status 2027' && col.role), false);
+  assert.equal(cols.some(col => col.label === 'Group S&S level' && col.role), false);
+  assert.equal(byRole('NAME') === cols[1], false);
+  const opex = column(cols, 'Opex');
+  assert.equal(opex.finYear, 2026);
+  assert.equal(opex.finMetric, 'OPEX');
+  for (const role of ['ID', 'NAME', 'OWNER_3D', 'TOPIC_TYPE']) {
+    assert.equal(opened.initialTab.missingRoles.includes(role), false);
+  }
+  assert.equal(opened.initialTab.rows.length, 2);
+  const tiger = opened.initialTab.rows.find(row => row._id === 'ES-0001');
+  assert.equal(tiger.v[byRole('NAME').idx], 'Tiger - GFE dump import functionality');
+  assert.equal(tiger.v[byRole('TOPIC_TYPE').idx], 'Project');
+  assert.equal(opened.initialTab.rows.some(row => row.v[byRole('TOPIC_TYPE').idx] === 'Operational'), true);
+
+  const missingType = shifted.app.apiSaveProject({
+    mode: 'CREATE',
+    expectedHeaderSig: opened.initialTab.headerSig,
+    valuesByKey: {
+      [byRole('NAME').key]: 'Untitled shift',
+      [byRole('OWNER_3D').key]: 'ESA'
+    }
+  });
+  assert.equal(missingType.ok, false);
+  assert.match(missingType.error, /Topic type/);
+
+  const created = must(shifted.app.apiSaveProject({
+    mode: 'CREATE',
+    expectedHeaderSig: opened.initialTab.headerSig,
+    valuesByKey: {
+      [byRole('TOPIC_TYPE').key]: 'Operational',
+      [byRole('NAME').key]: 'Night sortie',
+      [byRole('OWNER_3D').key]: 'ESA'
+    }
+  }), 'shifted create');
+  assert.equal(created.projectRow._id, 'ES-0003');
+  assert.match(created.message, /Topic ES-0003 created/);
+  const written = shifted.master.sheets[0].cells[created.projectRow._row - 1];
+  assert.equal(written[1].v, 'Operational');
+  assert.equal(written[2].v, 'ES-0003');
+  assert.equal(written[3].v, 'Night sortie');
+  assert.equal(written[4].v, 'ESA');
+});
+
+console.log(process.exitCode ? 'Stopped on the first failed check.' : passed + ' checks passed.');
