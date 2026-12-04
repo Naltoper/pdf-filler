@@ -170,8 +170,6 @@
             <option value="SAVINGS">k€ View: Savings (Business Case)</option>
             <option value="REVENUES">k€ View: Additional Revenues</option>
             <option value="RC">k€ View: Recurring Costs (RC)</option>
-            <option value="ACTUALS">k€ View: Actuals (2026–2032)</option>
-            <option value="COMMITMENTS">k€ View: Commitments (2026–2032)</option>
           </select>
         </div>
       </section>
@@ -1245,6 +1243,10 @@
       applyFiltersAndRender();
     }
 
+    function currentCalendarYear() {
+      return new Date().getFullYear();
+    }
+
     function computeRowYearAmount(rowValues, schema, year, metricMode) {
       let sum = 0, hasAny = false;
       const yearCols = (STATE.finColsByYear && STATE.finColsByYear[year]) || [];
@@ -1267,9 +1269,13 @@
 
     function renderTableHeader() {
       const arrow = (k) => STATE.sort.key !== k ? '' : (STATE.sort.dir === 'asc' ? ' ▲' : ' ▼');
+      const flowYear = currentCalendarYear();
       const yearHeaders = STATE.years.map(y =>
         '<th class="num-col is-sortable" onclick="toggleSort(\'Y_' + y + '\')">' + y + ' <span style="font-weight:400; font-size:10px;">(k€)</span>' + arrow('Y_' + y) + '</th>'
       ).join('');
+      const flowHeaders =
+        '<th class="num-col flow-col is-sortable" onclick="toggleSort(\'ACTUALS\')">Actuals <span class="flow-year">' + flowYear + ' (k€)</span>' + arrow('ACTUALS') + '</th>' +
+        '<th class="num-col flow-col is-sortable" onclick="toggleSort(\'COMMITMENTS\')">Commitments <span class="flow-year">' + flowYear + ' (k€)</span>' + arrow('COMMITMENTS') + '</th>';
 
       document.getElementById('tableHead').innerHTML =
         '<tr>' +
@@ -1279,7 +1285,8 @@
           '<th class="is-sortable" onclick="toggleSort(\'3D\')">3Digit' + arrow('3D') + '</th>' +
           '<th class="is-sortable" onclick="toggleSort(\'FORUM\')">Forum' + arrow('FORUM') + '</th>' +
           '<th class="is-sortable" onclick="toggleSort(\'STATUS\')">Status' + arrow('STATUS') + '</th>' +
-          '<th class="is-sortable" onclick="toggleSort(\'SCORE\')">Priority / Score' + arrow('SCORE') + '</th>' +
+          '<th class="score-col is-sortable" onclick="toggleSort(\'SCORE\')">Priority / Score' + arrow('SCORE') + '</th>' +
+          flowHeaders +
           yearHeaders +
           '<th class="num-col is-sortable" onclick="toggleSort(\'TOTAL\')">Total' + arrow('TOTAL') + '</th>' +
         '</tr>';
@@ -1289,7 +1296,7 @@
       if (STATE.sort.key === sortKey) STATE.sort.dir = STATE.sort.dir === 'asc' ? 'desc' : 'asc';
       else {
         STATE.sort.key = sortKey;
-        STATE.sort.dir = (sortKey.startsWith('Y_') || sortKey === 'TOTAL' || sortKey === 'SCORE') ? 'desc' : 'asc';
+        STATE.sort.dir = (sortKey.startsWith('Y_') || sortKey === 'TOTAL' || sortKey === 'SCORE' || sortKey === 'ACTUALS' || sortKey === 'COMMITMENTS') ? 'desc' : 'asc';
       }
       renderTableHeader();
       applyFiltersAndRender();
@@ -1353,7 +1360,15 @@
           rowTotal += res.val;
           if (res.hasAny) rowHasAnyAmount = true;
         }
-        enriched.push({ row: r, yearAmounts, rowTotal, rowHasAnyAmount });
+        const flowYear = currentCalendarYear();
+        enriched.push({
+          row: r,
+          yearAmounts,
+          rowTotal,
+          rowHasAnyAmount,
+          currentActuals: computeRowYearAmount(v, schema, flowYear, 'ACTUALS'),
+          currentCommitments: computeRowYearAmount(v, schema, flowYear, 'COMMITMENTS')
+        });
       }
 
       const dirMul = STATE.sort.dir === 'asc' ? 1 : -1;
@@ -1366,6 +1381,8 @@
         if (sk === 'FORUM') return String(a.row.v[cm.forum] || '').localeCompare(String(b.row.v[cm.forum] || '')) * dirMul;
         if (sk === 'STATUS') return String(a.row.v[cm.status] || '').localeCompare(String(b.row.v[cm.status] || '')) * dirMul;
         if (sk === 'SCORE') return ((cm.scoreVal >= 0 ? (Number(a.row.v[cm.scoreVal]) || -1) : -1) - (cm.scoreVal >= 0 ? (Number(b.row.v[cm.scoreVal]) || -1) : -1)) * dirMul;
+        if (sk === 'ACTUALS') return ((a.currentActuals.val || 0) - (b.currentActuals.val || 0)) * dirMul;
+        if (sk === 'COMMITMENTS') return ((a.currentCommitments.val || 0) - (b.currentCommitments.val || 0)) * dirMul;
         if (sk === 'TOTAL') return (a.rowTotal - b.rowTotal) * dirMul;
         if (sk.startsWith('Y_')) { const yr = parseInt(sk.slice(2), 10); return ((a.yearAmounts[yr]?.val || 0) - (b.yearAmounts[yr]?.val || 0)) * dirMul; }
         return 0;
@@ -1386,6 +1403,8 @@
       const colTotals = {};
       STATE.years.forEach(y => { colTotals[y] = 0; });
       let grandTotal = 0;
+      let actualsTotal = 0;
+      let commitmentsTotal = 0;
 
       const writeUnlocked = isLiveWriteUnlocked();
       const showDupBtn = !payload.isReadOnlyTab && canUserHaveCreatePerm();
@@ -1400,14 +1419,16 @@
         if (cm.pm >= 0 && v[cm.pm]) subParts.push(v[cm.pm]);
         else if (cm.group >= 0 && v[cm.group]) subParts.push(v[cm.group]);
 
+        actualsTotal += item.currentActuals.val;
+        commitmentsTotal += item.currentCommitments.val;
+        const flowCells = renderAmountCell(item.currentActuals) + renderAmountCell(item.currentCommitments);
+
         let yearCells = '';
         for (let yIdx = 0; yIdx < STATE.years.length; yIdx++) {
           const yr = STATE.years[yIdx];
           const cellObj = item.yearAmounts[yr];
           colTotals[yr] += cellObj.val;
-          yearCells += (!cellObj.hasAny || cellObj.val === 0)
-            ? '<td class="num-col"><span class="num-zero">' + (cellObj.hasAny ? '0' : '—') + '</span></td>'
-            : '<td class="num-col"><span class="num-val">' + formatKiloEuro(cellObj.val) + '</span></td>';
+          yearCells += renderAmountCell(cellObj);
         }
 
         grandTotal += item.rowTotal;
@@ -1437,7 +1458,8 @@
             '<td>' + (r._3d ? '<span class="chip chip-3d">' + escHtml(r._3d) + '</span>' : '<span class="num-zero">—</span>') + '</td>' +
             '<td>' + (cm.forum >= 0 && v[cm.forum] ? '<span class="chip chip-neutral">' + escHtml(v[cm.forum]) + '</span>' : '<span class="num-zero">—</span>') + '</td>' +
             '<td>' + renderStatusChip(cm.status >= 0 ? String(v[cm.status] || '') : '') + '</td>' +
-            '<td>' + renderScoreBadge(cm.scorePrio >= 0 ? String(v[cm.scorePrio] || '') : '', cm.scoreVal >= 0 ? v[cm.scoreVal] : '') + '</td>' +
+            '<td class="score-col">' + renderScoreBadge(cm.scorePrio >= 0 ? String(v[cm.scorePrio] || '') : '', cm.scoreVal >= 0 ? v[cm.scoreVal] : '') + '</td>' +
+            flowCells +
             yearCells +
             '<td class="num-col num-total-col">' + totalCell + '</td>' +
           '</tr>';
@@ -1447,6 +1469,8 @@
       tfoot.innerHTML =
         '<tr class="totals-row">' +
           '<td class="sticky-col-1">TOTAL</td><td class="sticky-col-2"></td><td class="sticky-col-3">' + enriched.length + ' topic(s)</td><td colspan="4"></td>' +
+          '<td class="num-col"><span class="num-val" style="font-weight:700;">' + formatKiloEuro(actualsTotal) + '</span></td>' +
+          '<td class="num-col"><span class="num-val" style="font-weight:700;">' + formatKiloEuro(commitmentsTotal) + '</span></td>' +
           STATE.years.map(yr => '<td class="num-col"><span class="num-val" style="font-weight:700;">' + formatKiloEuro(colTotals[yr]) + '</span></td>').join('') +
           '<td class="num-col"><span class="num-val" style="font-weight:700; color:var(--brand-blue);">' + formatKiloEuro(grandTotal) + '</span></td>' +
         '</tr>';
@@ -1526,14 +1550,24 @@
       return '<span class="chip ' + cls + '">' + escHtml(str) + '</span>';
     }
 
+    function renderAmountCell(cellObj) {
+      if (!cellObj || !cellObj.hasAny || cellObj.val === 0) {
+        return '<td class="num-col"><span class="num-zero">' + (cellObj && cellObj.hasAny ? '0' : '—') + '</span></td>';
+      }
+      return '<td class="num-col"><span class="num-val">' + formatKiloEuro(cellObj.val) + '</span></td>';
+    }
+
     function renderScoreBadge(prioStr, scoreNum) {
-      if (!prioStr && scoreNum === '') return '<span class="num-zero">—</span>';
-      const p = String(prioStr || '').toLowerCase();
+      const hasScore = scoreNum !== '' && scoreNum !== null && scoreNum !== undefined;
+      if (!prioStr && !hasScore) return '<span class="num-zero">—</span>';
+      const p = String(prioStr || '').trim().toLowerCase();
       let cls = 'chip-neutral';
-      if (p.indexOf('absolute') !== -1 || p.indexOf('1 ') === 0) cls = 'chip-red';
-      else if (p.indexOf('high') !== -1 || p.indexOf('2 ') === 0) cls = 'chip-green';
-      else if (p.indexOf('medium') !== -1 || p.indexOf('3 ') === 0) cls = 'chip-amber';
-      return '<span class="chip ' + cls + '">' + escHtml((prioStr || 'Score') + (scoreNum !== '' ? ' (' + scoreNum + '/100)' : '')) + '</span>';
+      if (p.indexOf('absolute') !== -1 || p === '1' || p.indexOf('1 ') === 0 || p.indexOf('1-') === 0) cls = 'chip-red';
+      else if (p.indexOf('high') !== -1 || p === '2' || p.indexOf('2 ') === 0 || p.indexOf('2-') === 0) cls = 'chip-green';
+      else if (p.indexOf('medium') !== -1 || p === '3' || p.indexOf('3 ') === 0 || p.indexOf('3-') === 0) cls = 'chip-amber';
+      const title = escAttr([prioStr, hasScore ? (scoreNum + '/100') : ''].filter(Boolean).join(' · '));
+      const scoreText = hasScore ? escHtml(String(scoreNum) + '/100') : '';
+      return '<span class="chip chip-score ' + cls + '" title="' + title + '">' + scoreText + '</span>';
     }
 
     // =========================================================================

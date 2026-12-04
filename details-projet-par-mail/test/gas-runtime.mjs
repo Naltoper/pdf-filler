@@ -866,12 +866,18 @@ export function buildShiftedTopicWorkbook() {
   const headers = [
     'Notes', 'Topic type', 'Topic ID S&S', 'Topic Name', 'Dpt Owner 3D',
     'Project ID internal', 'Forum', 'Forum 2027', 'Funding Level 1', 'Funding Level 1 2027',
-    'Status 2027', 'Group S&S level', 'Opex'
+    'Status 2027', 'Group S&S level', 'Opex', 'Actuals', 'Commitments', 'Actuals next'
   ];
   const l1 = headers.map(() => '');
   const l2 = headers.map(() => '');
   l1[12] = 'BUDGET';
+  l1[13] = 'BUDGET';
+  l1[14] = 'BUDGET';
+  l1[15] = 'BUDGET';
   l2[12] = '2\u00A0026';
+  l2[13] = '2026';
+  l2[14] = '2026';
+  l2[15] = '2027';
   function putRow(sheet, rowNumber, values) {
     sheet.cells[rowNumber - 1] = values.map(value => ({ v: value, f: '', dv: null }));
   }
@@ -881,9 +887,9 @@ export function buildShiftedTopicWorkbook() {
   putRow(main, 4, headers);
   const typeRule = validationList(['Project', 'Operational']);
   const rows = [
-    ['', 'Project', 'ES-0001', 'Tiger - GFE dump import functionality', 'ESA', 'INT-1', 'Aero', 'Later', 'Level A', 'Later A', 'Closed', 'Group X', 80],
-    ['', 'Operational', 'ES-0002', 'Cabin', 'ESV', 'INT-2', 'Cabin', 'Later', 'Level B', 'Later B', 'Open', 'Group Y', 20],
-    ['', 'Project', '', '', '', '', '', '', '', '', '', '', '']
+    ['', 'Project', 'ES-0001', 'Tiger - GFE dump import functionality', 'ESA', 'INT-1', 'Aero', 'Later', 'Level A', 'Later A', 'Closed', 'Group X', 80, 15, 4, 99],
+    ['', 'Operational', 'ES-0002', 'Cabin', 'ESV', 'INT-2', 'Cabin', 'Later', 'Level B', 'Later B', 'Open', 'Group Y', 20, 3, 1, 50],
+    ['', 'Project', '', '', '', '', '', '', '', '', '', '', '', '', '', '']
   ];
   rows.forEach((row, index) => {
     putRow(main, 5 + index, row);

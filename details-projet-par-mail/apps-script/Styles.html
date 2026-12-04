@@ -331,6 +331,13 @@
   .data-table thead th.is-sortable { cursor: pointer; }
   .data-table thead th.is-sortable:hover { background: #E8EEF8; color: var(--brand-blue); }
   .data-table thead th.num-col, .data-table tbody td.num-col, .data-table tfoot td.num-col { text-align: right; font-variant-numeric: tabular-nums; }
+  .data-table thead th.flow-col { white-space: normal; line-height: 1.15; }
+  .flow-year { display: block; font-weight: 400; font-size: 10px; letter-spacing: 0; text-transform: none; }
+  .data-table th.score-col, .data-table td.score-col {
+    width: 84px; max-width: 92px; text-align: center;
+  }
+  .data-table thead th.score-col { white-space: normal; line-height: 1.15; padding-left: 6px; padding-right: 6px; }
+  .chip-score { padding: 2px 7px; min-width: 18px; justify-content: center; font-variant-numeric: tabular-nums; }
 
   .data-table th.sticky-col-1, .data-table td.sticky-col-1 {
     position: sticky; left: 0; z-index: 12; width: 104px; min-width: 104px; max-width: 104px; background: inherit;

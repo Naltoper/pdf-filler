@@ -138,6 +138,29 @@ check('topic roles do not fall back to a column number, and technical ids stay',
   assert.match(html, /filterType/);
   assert.match(html, /function getTopicTypeVisual/);
   assert.match(html, /S&S Topics Portfolio/);
+  assert.equal(html.includes('k€ View: Actuals'), false);
+  assert.equal(html.includes('k€ View: Commitments'), false);
+  assert.match(html, /function currentCalendarYear\(\)/);
+  assert.match(html, /toggleSort\(\\'ACTUALS\\'\)/);
+  assert.match(html, /toggleSort\(\\'COMMITMENTS\\'\)/);
+  const badgeSrc = html.slice(html.indexOf('function renderScoreBadge'), html.indexOf('function isColFormulaForModal'));
+  const renderScoreBadge = new Function(`
+    function escHtml(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    function escAttr(s) { return escHtml(s); }
+    ${badgeSrc}
+    return renderScoreBadge;
+  `)();
+  const visible = (chip) => (chip.match(/>([^<]*)<\/span>$/) || [])[1];
+  const absolute = renderScoreBadge('1 Absolute Priority', 80);
+  const high = renderScoreBadge('2 High', 40);
+  const medium = renderScoreBadge('3 Medium Priority', 10);
+  assert.match(absolute, /chip-red/);
+  assert.equal(visible(absolute), '80/100');
+  assert.match(absolute, /title="1 Absolute Priority · 80\/100"/);
+  assert.match(high, /chip-green/);
+  assert.equal(visible(high), '40/100');
+  assert.match(medium, /chip-amber/);
+  assert.equal(visible(medium), '10/100');
 });
 
 console.log('Local workbook, same Code.gs');
@@ -500,6 +523,15 @@ check('Topic type in column B does not steal Topic Name, and a blank type is ref
   const opex = column(cols, 'Opex');
   assert.equal(opex.finYear, 2026);
   assert.equal(opex.finMetric, 'OPEX');
+  const actuals = column(cols, 'Actuals');
+  const commitments = column(cols, 'Commitments');
+  const actualsNext = column(cols, 'Actuals next');
+  assert.equal(actuals.finYear, 2026);
+  assert.equal(actuals.finMetric, 'ACTUALS');
+  assert.equal(commitments.finYear, 2026);
+  assert.equal(commitments.finMetric, 'COMMITMENTS');
+  assert.equal(actualsNext.finYear, 2027);
+  assert.equal(actualsNext.finMetric, 'ACTUALS');
   for (const role of ['ID', 'NAME', 'OWNER_3D', 'TOPIC_TYPE']) {
     assert.equal(opened.initialTab.missingRoles.includes(role), false);
   }
@@ -507,6 +539,9 @@ check('Topic type in column B does not steal Topic Name, and a blank type is ref
   const tiger = opened.initialTab.rows.find(row => row._id === 'ES-0001');
   assert.equal(tiger.v[byRole('NAME').idx], 'Tiger - GFE dump import functionality');
   assert.equal(tiger.v[byRole('TOPIC_TYPE').idx], 'Project');
+  assert.equal(Number(tiger.v[actuals.idx]), 15);
+  assert.equal(Number(tiger.v[commitments.idx]), 4);
+  assert.equal(Number(tiger.v[actualsNext.idx]), 99);
   assert.equal(opened.initialTab.rows.some(row => row.v[byRole('TOPIC_TYPE').idx] === 'Operational'), true);
 
   const missingType = shifted.app.apiSaveProject({
