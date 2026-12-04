@@ -2325,6 +2325,31 @@
       return enrichClientCandidates_(matches.slice(0, EMAIL_AC.DISPLAY_LIMIT));
     }
 
+    function suggestionMatchesQuery_(person, qLower) {
+      const email = String((person && person.email) || '').toLowerCase();
+      const name = String((person && person.displayName) || '').toLowerCase();
+      return email.indexOf(qLower) !== -1 || name.indexOf(qLower) !== -1;
+    }
+
+    function lookupSessionSuggestions_(qLower) {
+      const exact = EMAIL_AC.queryCache.get(qLower);
+      if (exact && Array.isArray(exact.suggestions)) return exact.suggestions;
+
+      let bestKey = '';
+      let best = null;
+      EMAIL_AC.queryCache.forEach((entry, key) => {
+        if (!entry || !entry.complete || !Array.isArray(entry.suggestions)) return;
+        if (key.length < 2 || key.length <= bestKey.length || !qLower.startsWith(key)) return;
+        bestKey = key;
+        best = entry;
+      });
+      if (!best) return null;
+
+      const filtered = best.suggestions.filter(person => suggestionMatchesQuery_(person, qLower));
+      EMAIL_AC.queryCache.set(qLower, { suggestions: filtered, complete: true });
+      return filtered;
+    }
+
     document.addEventListener('click', (evt) => {
       const wrap = document.getElementById('usrEmailAcWrap');
       if (wrap && !wrap.contains(evt.target)) closeUsrEmailDropdown();
@@ -2344,10 +2369,11 @@
         return;
       }
 
-      // 1. Instant 0ms hit if exact query was already fetched in this session
-      if (EMAIL_AC.queryCache.has(qLower)) {
+      // 1. Instant hit if this query, or a shorter complete one, is already known
+      const sessionHit = lookupSessionSuggestions_(qLower);
+      if (sessionHit) {
         EMAIL_AC.reqSeq++;
-        EMAIL_AC.items = enrichClientCandidates_(EMAIL_AC.queryCache.get(qLower)).slice(0, EMAIL_AC.DISPLAY_LIMIT);
+        EMAIL_AC.items = enrichClientCandidates_(sessionHit).slice(0, EMAIL_AC.DISPLAY_LIMIT);
         EMAIL_AC.activeIndex = EMAIL_AC.items.length > 0 ? 0 : -1;
         renderUsrEmailDropdown('', false);
         return;
@@ -2365,7 +2391,7 @@
         box.style.display = 'block';
       }
 
-      EMAIL_AC.timer = setTimeout(() => fetchUsrEmailSuggestions(val), 130);
+      EMAIL_AC.timer = setTimeout(() => fetchUsrEmailSuggestions(val), 220);
     }
 
     async function fetchUsrEmailSuggestions(query) {
@@ -2390,7 +2416,7 @@
         });
 
         if (!res.warning) {
-          EMAIL_AC.queryCache.set(qLower, allServerItems);
+          EMAIL_AC.queryCache.set(qLower, { suggestions: allServerItems, complete: !!res.complete });
         }
 
         EMAIL_AC.items = enrichClientCandidates_(allServerItems).slice(0, EMAIL_AC.DISPLAY_LIMIT);

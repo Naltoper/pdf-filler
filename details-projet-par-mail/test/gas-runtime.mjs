@@ -96,7 +96,8 @@ export function createRuntime(files, options = {}) {
     workbooks: new Map(),
     folder: null,
     nextSheetId: 1,
-    nextFileId: 1
+    nextFileId: 1,
+    directorySearches: []
   };
 
   const master = options.workbook || { id: MASTER_ID, title: 'S&S Portfolio', timeZone: 'Europe/Paris', sheets: [] };
@@ -751,7 +752,8 @@ export function createRuntime(files, options = {}) {
     },
     People: {
       People: {
-        searchDirectoryPeople({ query }) {
+        searchDirectoryPeople({ query, sources }) {
+          state.directorySearches.push({ query: query, sources: sources || [] });
           const q = String(query || '').toLowerCase();
           const people = directory.filter(person =>
             person.email.toLowerCase().includes(q) || person.name.toLowerCase().includes(q)

@@ -2945,9 +2945,10 @@ function apiAdminUsersAction(userPayload) {
 // DIRECTORY & CONTACTS AUTOCOMPLETE (GOOGLE PEOPLE API)
 // ============================================================================
 const PeopleSearchModule = (() => {
-  const CACHE_PREFIX = 'PPL_AC_V2::';
+  const CACHE_PREFIX = 'PPL_AC_V3::';
   const CACHE_TTL_SEC = 21600;
   const RETURN_LIMIT = 15;
+  const PAGE_SIZE = 10;
 
   function enrichWithRoles_(candidates, existingUsers) {
     const roleMap = new Map(existingUsers.map(u => [u.email.toLowerCase(), u]));
@@ -2969,15 +2970,14 @@ const PeopleSearchModule = (() => {
 
     const qLower = q.toLowerCase();
     const existingUsers = AuthModule.listAllUsers(null, false);
-    const cacheKey = CACHE_PREFIX + qLower;
-
-    try {
-      const cachedRaw = CacheService.getScriptCache().get(cacheKey);
-      if (cachedRaw) {
-        const parsed = JSON.parse(cachedRaw);
-        return { suggestions: enrichWithRoles_(parsed, existingUsers), warning: '' };
-      }
-    } catch (_) {}
+    const cached = readSuggestionCache_(qLower);
+    if (cached) {
+      return {
+        suggestions: enrichWithRoles_(cached.suggestions, existingUsers),
+        complete: !!cached.complete,
+        warning: ''
+      };
+    }
 
     const byEmail = new Map();
 
@@ -2992,6 +2992,8 @@ const PeopleSearchModule = (() => {
       byEmail.set(email, { email, displayName, source: sourceLabel });
     }
 
+    let ingestTruncated = false;
+
     function ingestPersonList_(list, sourceLabel) {
       if (!Array.isArray(list)) return;
       for (let i = 0; i < list.length; i++) {
@@ -3000,9 +3002,28 @@ const PeopleSearchModule = (() => {
         const bestName = (Array.isArray(p.names) && p.names[0] && p.names[0].displayName) || '';
         for (let e = 0; e < p.emailAddresses.length; e++) {
           addCandidate_(p.emailAddresses[e].value, bestName, sourceLabel);
-          if (byEmail.size >= RETURN_LIMIT * 2) return;
+          if (byEmail.size >= RETURN_LIMIT * 2) {
+            ingestTruncated = true;
+            return;
+          }
         }
       }
+    }
+
+    function searchDirectorySource_(source) {
+      const dirRes = People.People.searchDirectoryPeople({
+        query: q,
+        readMask: 'names,emailAddresses',
+        sources: [source],
+        pageSize: PAGE_SIZE
+      });
+      const people = (dirRes && dirRes.people) || [];
+      const beforeCount = byEmail.size;
+      ingestPersonList_(people, 'DIRECTORY');
+      return {
+        added: byEmail.size - beforeCount,
+        rawCount: people.length
+      };
     }
 
     // 1. Instant local match against configured _SYS_USERS
@@ -3013,27 +3034,27 @@ const PeopleSearchModule = (() => {
     });
 
     let warning = '';
+    let directoryComplete = false;
     if (typeof People === 'undefined') {
       warning = 'Enable "People API" in Apps Script Services (+) to search the company directory.';
     } else {
       let dirMatchCount = 0;
 
-      // 2. Google Workspace Domain Directory (lightweight readMask without photos)
+      // Profiles first. Shared directory contacts are a second corpus, queried only
+      // when no employee matched, so a normal name does not wait on both.
       try {
-        const dirRes = People.People.searchDirectoryPeople({
-          query: q,
-          readMask: 'names,emailAddresses',
-          sources: [
-            'DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE',
-            'DIRECTORY_SOURCE_TYPE_DOMAIN_CONTACT'
-          ],
-          pageSize: 40
-        });
-        const beforeCount = byEmail.size;
-        if (dirRes && dirRes.people) ingestPersonList_(dirRes.people, 'DIRECTORY');
-        dirMatchCount = byEmail.size - beforeCount;
+        const profile = searchDirectorySource_('DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE');
+        dirMatchCount = profile.added;
+        if (profile.rawCount > 0) {
+          directoryComplete = profile.rawCount < PAGE_SIZE && !ingestTruncated;
+        } else {
+          const shared = searchDirectorySource_('DIRECTORY_SOURCE_TYPE_DOMAIN_CONTACT');
+          dirMatchCount += shared.added;
+          directoryComplete = shared.rawCount < PAGE_SIZE && !ingestTruncated;
+        }
       } catch (dirErr) {
         warning = 'Directory lookup unavailable (' + (dirErr.message || dirErr) + ').';
+        directoryComplete = false;
       }
 
       // 3. Only query personal/other contacts when the corporate directory returned 0 matches
@@ -3044,7 +3065,10 @@ const PeopleSearchModule = (() => {
             readMask: 'names,emailAddresses',
             pageSize: 8
           });
-          if (cRes && cRes.results) ingestPersonList_(cRes.results, 'CONTACTS');
+          if (cRes && cRes.results) {
+            ingestPersonList_(cRes.results, 'CONTACTS');
+            if (cRes.results.length >= 8) directoryComplete = false;
+          }
         } catch (_) {}
 
         if (byEmail.size === 0) {
@@ -3054,7 +3078,10 @@ const PeopleSearchModule = (() => {
               readMask: 'names,emailAddresses',
               pageSize: 8
             });
-            if (oRes && oRes.results) ingestPersonList_(oRes.results, 'OTHER_CONTACTS');
+            if (oRes && oRes.results) {
+              ingestPersonList_(oRes.results, 'OTHER_CONTACTS');
+              if (oRes.results.length >= 8) directoryComplete = false;
+            }
           } catch (_) {}
         }
       }
@@ -3069,16 +3096,61 @@ const PeopleSearchModule = (() => {
       })
       .slice(0, RETURN_LIMIT);
 
+    const complete = !warning && directoryComplete && !ingestTruncated;
     if (!warning && baseCandidates.length > 0) {
       try {
-        CacheService.getScriptCache().put(cacheKey, JSON.stringify(baseCandidates), CACHE_TTL_SEC);
+        CacheService.getScriptCache().put(
+          CACHE_PREFIX + qLower,
+          JSON.stringify({ suggestions: baseCandidates, complete: complete }),
+          CACHE_TTL_SEC
+        );
       } catch (_) {}
     }
 
     return {
       suggestions: enrichWithRoles_(baseCandidates, existingUsers),
+      complete: complete,
       warning
     };
+  }
+
+  function personMatches_(person, qLower) {
+    const email = String((person && person.email) || '').toLowerCase();
+    const name = String((person && person.displayName) || '').toLowerCase();
+    return email.indexOf(qLower) !== -1 || name.indexOf(qLower) !== -1;
+  }
+
+  function readSuggestionCache_(qLower) {
+    const shortest = Math.max(2, qLower.length - 40);
+    const keys = [];
+    for (let len = qLower.length; len >= shortest; len--) keys.push(CACHE_PREFIX + qLower.substring(0, len));
+
+    let found = {};
+    try {
+      found = CacheService.getScriptCache().getAll(keys) || {};
+    } catch (_) {
+      return null;
+    }
+
+    for (let len = qLower.length; len >= shortest; len--) {
+      const raw = found[CACHE_PREFIX + qLower.substring(0, len)];
+      if (!raw) continue;
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (_) {
+        continue;
+      }
+      if (!parsed || !Array.isArray(parsed.suggestions)) continue;
+      if (len === qLower.length) return parsed;
+      if (!parsed.complete) continue;
+      const filtered = [];
+      for (let i = 0; i < parsed.suggestions.length; i++) {
+        if (personMatches_(parsed.suggestions[i], qLower)) filtered.push(parsed.suggestions[i]);
+      }
+      return { suggestions: filtered, complete: true };
+    }
+    return null;
   }
 
   return { searchDirectoryAndContacts };

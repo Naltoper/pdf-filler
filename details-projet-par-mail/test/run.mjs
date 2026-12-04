@@ -462,6 +462,14 @@ check('freezing a milestone publishes a read-only copy, and locking hides it aga
 check('directory search is admin-only and merges the sheet with the directory', () => {
   const found = must(app.apiSearchPeople('lea'), 'search');
   assert.ok(found.suggestions.some(person => person.email === 'lea.martin@airbus.com' && person.existingRole === 'EDITOR'));
+  assert.equal(found.complete, true);
+  assert.equal(state.directorySearches.length, 1);
+  assert.equal(Array.from(state.directorySearches[0].sources).join(','), 'DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE');
+
+  const refined = must(app.apiSearchPeople('lea mar'), 'refined search');
+  assert.ok(refined.suggestions.some(person => person.email === 'lea.martin@airbus.com'));
+  assert.equal(state.directorySearches.length, 1);
+
   state.activeEmail = 'editor.esa@airbus.com';
   const denied = app.apiSearchPeople('lea');
   assert.equal(denied.ok, false);
