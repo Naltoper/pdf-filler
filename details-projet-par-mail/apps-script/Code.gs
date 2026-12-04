@@ -489,15 +489,12 @@ const AuthModule = (() => {
   function getAuthContext(ssOpt, preloadedUsers) {
     const realUser = getRealUser_(ssOpt, preloadedUsers);
     let demoOverride = null;
-
-    if (realUser.isAdmin) {
-      const raw = PropertiesService.getScriptProperties().getProperty(DEMO_PROP_PREFIX + realUser.email);
-      if (raw) {
-        try {
-          const parsed = JSON.parse(raw);
-          if (parsed && parsed.active) demoOverride = parsed;
-        } catch (_) {}
-      }
+    const raw = PropertiesService.getScriptProperties().getProperty(DEMO_PROP_PREFIX + realUser.email);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.active) demoOverride = parsed;
+      } catch (_) {}
     }
 
     if (!demoOverride) {
@@ -534,10 +531,6 @@ const AuthModule = (() => {
 
   function setDemoOverride(ssOpt, config) {
     const realUser = getRealUser_(ssOpt);
-    if (!realUser.isAdmin) {
-      throw new Error('Only an actual Administrator can use Demo Settings.');
-    }
-
     const propKey = DEMO_PROP_PREFIX + realUser.email;
     const props = PropertiesService.getScriptProperties();
 

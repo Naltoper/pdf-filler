@@ -72,8 +72,8 @@
           ↻ Refresh
         </button>
 
-        <!-- DEMO SETTINGS BUTTON (Permanently visible for the actual Admin) -->
-        <button type="button" id="btnDemoSettings" class="btn btn-demo btn-sm" style="display:none;" onclick="openDemoModal()">
+        <!-- DEMO SETTINGS BUTTON (visible for every signed-in user) -->
+        <button type="button" id="btnDemoSettings" class="btn btn-demo btn-sm" onclick="openDemoModal()">
           ⚙ Demo Settings
         </button>
 
@@ -253,8 +253,8 @@
 
       <div class="admin-body">
         <div style="font-size:12.5px; color:var(--text-secondary); margin-bottom:14px;">
-          Actual identity: <strong id="demoRealEmail"></strong> (Administrator).<br>
-          Simulate any role or combination of <code>3Digit</code> scopes under real conditions (UI + server-side checks). This button remains permanently visible so you can switch back to Admin.
+          Actual identity: <strong id="demoRealEmail"></strong> (<span id="demoRealRole"></span>).<br>
+          Choose any role, including Admin. This button stays visible so you can switch back to your real role.
         </div>
 
         <div style="font-weight:700; font-size:12.5px; margin-bottom:8px;">1. Choose the role to simulate:</div>
@@ -286,7 +286,7 @@
       </div>
 
       <div class="pm-footer">
-        <button type="button" class="btn btn-tonal" onclick="resetDemoToRealAdmin()">Switch back to real ADMIN</button>
+        <button type="button" class="btn btn-tonal" onclick="resetDemoToRealAdmin()">Switch back to your real role</button>
         <div class="pm-footer-actions">
           <button type="button" class="btn btn-ghost" onclick="closeDemoModal()">Cancel</button>
           <button type="button" class="btn btn-primary-blue" onclick="applyDemoScope()">Apply this scope</button>
@@ -539,7 +539,6 @@
     // =========================================================================
     function renderTopbarUser() {
       const u = STATE.user || {};
-      const real = STATE.realUser || {};
 
       if (STATE.appInfo && STATE.appInfo.spreadsheetTitle) {
         document.getElementById('appSubTitle').textContent = STATE.appInfo.spreadsheetTitle + ' • ' + (STATE.appInfo.mainSheetName || 'S&S Projects Database');
@@ -551,18 +550,14 @@
       document.getElementById('userChip').title = u.email || '';
 
       const demoBtn = document.getElementById('btnDemoSettings');
-      if (real.isAdmin) {
-        demoBtn.style.display = 'inline-flex';
-        if (u.isDemoMode) {
-          demoBtn.classList.add('is-simulating');
-          const simLabel = u.role === 'EDITOR' ? ('EDITOR: ' + u.allowed3Digits.join(',')) : u.role;
-          demoBtn.textContent = '🎭 Demo [' + simLabel + ']';
-        } else {
-          demoBtn.classList.remove('is-simulating');
-          demoBtn.textContent = '⚙ Demo Settings';
-        }
+      demoBtn.style.display = 'inline-flex';
+      if (u.isDemoMode) {
+        demoBtn.classList.add('is-simulating');
+        const simLabel = u.role === 'EDITOR' ? ('EDITOR: ' + u.allowed3Digits.join(',')) : u.role;
+        demoBtn.textContent = '🎭 Demo [' + simLabel + ']';
       } else {
-        demoBtn.style.display = 'none';
+        demoBtn.classList.remove('is-simulating');
+        demoBtn.textContent = '⚙ Demo Settings';
       }
 
       document.getElementById('btnOpenAdmin').style.display = u.isAdmin ? 'inline-flex' : 'none';
@@ -581,8 +576,9 @@
     }
 
     function openDemoModal() {
-      if (!STATE.realUser || !STATE.realUser.isAdmin) return;
+      if (!STATE.realUser) return;
       document.getElementById('demoRealEmail').textContent = STATE.realUser.email;
+      document.getElementById('demoRealRole').textContent = STATE.realUser.role || 'VIEWER';
 
       const curRole = STATE.user.role || 'ADMIN';
       const curScopes = (curRole === 'EDITOR' && Array.isArray(STATE.user.allowed3Digits))
@@ -675,7 +671,7 @@
         const res = await callServer('apiSetDemoScope', { active: false, role: 'RESET' });
         applyNewAuthState(res);
         closeDemoModal();
-        showToast('Switched back to actual Administrator (ALL).', 'success');
+        showToast('Switched back to your real role (' + STATE.user.role + ').', 'success');
       } catch (err) {
         showToast(err.message, 'error');
       } finally {
@@ -1787,13 +1783,15 @@
       const contentEl = document.getElementById('pmContent');
       contentEl.innerHTML = categories.map(cat => {
         const subBlocksHtml = cat.subGroups.map(sg => {
+          const yearLabel = yearSubcategoryLabel(sg.title);
           const fieldsHtml = sg.colIndices.map(colIdx =>
             renderModalFieldShell(schema[colIdx], canEdit, mode, projectRow, payload.distinct3Digits)
           ).join('');
+          const title = yearLabel || sg.title;
           return (
             '<div class="subcat-block">' +
-              (sg.title ? '<div class="subcat-title">' + escHtml(sg.title) + '</div>' : '') +
-              '<div class="fields-grid">' + fieldsHtml + '</div>' +
+              (title ? '<div class="subcat-title">' + escHtml(title) + '</div>' : '') +
+              '<div class="fields-grid' + (yearLabel ? ' is-year-line' : '') + '">' + fieldsHtml + '</div>' +
             '</div>'
           );
         }).join('');
@@ -1810,6 +1808,11 @@
       applyModalFilterView();
       contentEl.scrollTop = preserveViewState ? (preserveViewState.scrollTop || 0) : 0;
       document.getElementById('projectOverlay').classList.add('is-open');
+    }
+
+    function yearSubcategoryLabel(title) {
+      const compact = String(title || '').replace(/[\s\u00A0\u202F\u2009\u2007]/g, '');
+      return /^(19|20)\d{2}$/.test(compact) ? compact : '';
     }
 
     function renderModalFieldShell(col, canEditModal, mode, projectRow, distinct3Digits) {

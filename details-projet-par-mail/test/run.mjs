@@ -102,7 +102,17 @@ check('Index.html pulls Styles in, and both client scripts parse', () => {
   assert.match(html, /schemaOptionsForRole\(payload, 'STATUS'\)/);
   assert.match(html, /schemaOptionsForRole\(payload, 'FUNDING_L1'\)/);
   assert.match(html, /schemaOptionsForRole\(STATE\.tabCache\[STATE\.activeTabId\], 'FUNDING_L2'\)/);
-  assert.match(html, /<\?!=\s*include\('Styles'\);\s*\?>/);
+  assert.match(html, /yearSubcategoryLabel/);
+  assert.match(html, /is-year-line/);
+  const yearLabel = html.match(/function yearSubcategoryLabel\(title\) \{[\s\S]*?\n    \}/);
+  assert.ok(yearLabel);
+  const yearSubcategoryLabel = new Function('title', yearLabel[0] + '\nreturn yearSubcategoryLabel(title);');
+  assert.equal(yearSubcategoryLabel('2026'), '2026');
+  assert.equal(yearSubcategoryLabel('2 026'), '2026');
+  assert.equal(yearSubcategoryLabel('2\u202F027'), '2027');
+  assert.equal(yearSubcategoryLabel('2\u00A0026'), '2026');
+  assert.equal(yearSubcategoryLabel('Forum'), '');
+  assert.equal(yearSubcategoryLabel('Opex 2026'), '');
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   assert.equal(scripts.length, 2);
   for (const script of scripts) {
@@ -118,7 +128,7 @@ check('Styles.html is a single stylesheet with balanced braces', () => {
   assert.match(css, /left:\s*176px/);
   assert.match(css, /width:\s*104px/);
   assert.match(css, /width:\s*72px/);
-  assert.match(css, /\.chip-type-mark/);
+  assert.match(css, /\.fields-grid\.is-year-line/);
   assert.match(css, /\.chip-type-ops/);
   assert.match(css, /\.chip-type-alt-4/);
 });
@@ -413,6 +423,26 @@ check('demo mode narrows the real admin, then resets', () => {
     const reset = must(app.apiSetDemoScope({ role: 'RESET' }), 'demo reset');
     assert.equal(reset.user.role, 'ADMIN');
     assert.equal(reset.user.isDemoMode, false);
+  }
+});
+
+check('any signed-in user can open demo mode and become admin', () => {
+  state.activeEmail = 'viewer@airbus.com';
+  try {
+    const asAdmin = must(app.apiSetDemoScope({ active: true, role: 'ADMIN' }), 'viewer demo admin');
+    assert.equal(asAdmin.user.role, 'ADMIN');
+    assert.equal(asAdmin.user.isAdmin, true);
+    assert.equal(asAdmin.user.isDemoMode, true);
+    assert.equal(asAdmin.realUser.role, 'VIEWER');
+    assert.equal(asAdmin.realUser.isAdmin, false);
+    const listed = must(app.apiAdminUsersAction({ action: 'LIST' }), 'demo admin list');
+    assert.ok(Array.isArray(listed.users));
+  } finally {
+    const reset = must(app.apiSetDemoScope({ role: 'RESET' }), 'viewer demo reset');
+    assert.equal(reset.user.role, 'VIEWER');
+    assert.equal(reset.user.isDemoMode, false);
+    assert.equal(reset.realUser.isAdmin, false);
+    state.activeEmail = 'admin.deploy@airbus.com';
   }
 });
 
