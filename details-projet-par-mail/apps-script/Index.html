@@ -1513,7 +1513,7 @@
     function renderTopicTypeBadge(rawVal) {
       const vis = getTopicTypeVisual(rawVal);
       if (!vis) return '<span class="num-zero">—</span>';
-      return '<span class="chip chip-type ' + vis.chipClass + '">' + vis.iconSvg + '<span>' + escHtml(vis.label) + '</span></span>';
+      return '<span class="chip chip-type chip-type-mark ' + vis.chipClass + '" title="' + escAttr(vis.label) + '" aria-label="' + escAttr(vis.label) + '">' + vis.iconSvg + '</span>';
     }
 
     function renderStatusChip(str) {

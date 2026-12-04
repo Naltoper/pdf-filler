@@ -111,9 +111,10 @@ check('Styles.html is a single stylesheet with balanced braces', () => {
   assert.ok(css.includes('--brand-green'));
   assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length);
   assert.ok(css.trim().endsWith('</style>'));
-  assert.match(css, /left:\s*236px/);
+  assert.match(css, /left:\s*176px/);
   assert.match(css, /width:\s*104px/);
-  assert.match(css, /width:\s*132px/);
+  assert.match(css, /width:\s*72px/);
+  assert.match(css, /\.chip-type-mark/);
   assert.match(css, /\.chip-type-ops/);
   assert.match(css, /\.chip-type-alt-4/);
 });
