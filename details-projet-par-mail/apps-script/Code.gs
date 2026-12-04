@@ -29,6 +29,7 @@ const APP_CONFIG = Object.freeze({
     HEADERS: 4,
     DATA_START: 5
   },
+  DROPDOWN_SCAN_ROWS: 8,
 
   MILESTONES: [
     { id: 'OP',      label: 'OP',      period: 'January',                   order: 1 },
@@ -882,14 +883,73 @@ const SchemaModule = (() => {
   function getCachedLiveSchema(expectedHeaderSig) {
     const memCached = CacheHelper.getJson(CACHE_KEYS.LIVE_SCHEMA);
     if (memCached && memCached.headerSig === expectedHeaderSig && Array.isArray(memCached.schema)) {
-      return { schema: memCached.schema, categories: memCached.categories, headerSig: expectedHeaderSig, missingRoles: memCached.missingRoles || [] };
+      return packCachedSchema_(memCached, expectedHeaderSig);
     }
     const propCached = CacheHelper.getPersistentJson(CACHE_KEYS.PROP_SCHEMA);
     if (propCached && propCached.headerSig === expectedHeaderSig && Array.isArray(propCached.schema)) {
       CacheHelper.putJson(CACHE_KEYS.LIVE_SCHEMA, propCached, APP_CONFIG.CACHE_TTL_SECONDS);
-      return { schema: propCached.schema, categories: propCached.categories, headerSig: expectedHeaderSig, missingRoles: propCached.missingRoles || [] };
+      return packCachedSchema_(propCached, expectedHeaderSig);
     }
     return null;
+  }
+
+  function packCachedSchema_(cached, expectedHeaderSig) {
+    return {
+      schema: cached.schema,
+      categories: cached.categories,
+      headerSig: expectedHeaderSig,
+      missingRoles: cached.missingRoles || [],
+      validationSig: cached.validationSig || ''
+    };
+  }
+
+  function validationSignature_(colOptions, validationTypes) {
+    const parts = [];
+    const n = Math.max((colOptions && colOptions.length) || 0, (validationTypes && validationTypes.length) || 0);
+    for (let c = 0; c < n; c++) {
+      const opts = colOptions && colOptions[c];
+      const kind = (validationTypes && validationTypes[c]) || '';
+      const list = (opts && opts.length) ? opts.join('\u0001') : '';
+      if (!list && !kind) continue;
+      parts.push(c + '=' + kind + ':' + list);
+    }
+    return parts.join('\u0002');
+  }
+
+  function sameOptionList_(left, right) {
+    const a = (left && left.length) ? left : null;
+    const b = (right && right.length) ? right : null;
+    if (!a && !b) return true;
+    if (!a || !b || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
+  function applyDropdownRules(schemaPack, colOptions, validationTypes, validationSig) {
+    const schema = (schemaPack.schema || []).map(col => {
+      const opts = (colOptions && colOptions[col.idx] && colOptions[col.idx].length) ? colOptions[col.idx] : null;
+      const valType = (validationTypes && validationTypes[col.idx]) || '';
+      const finMeta = col.finYear ? { year: col.finYear, metric: col.finMetric } : null;
+      const fieldType = detectFieldType_(col.label, finMeta, opts, valType);
+      if (col.type === fieldType && sameOptionList_(col.options, opts)) return col;
+      const next = {};
+      for (const key in col) next[key] = col[key];
+      next.type = fieldType;
+      next.options = opts;
+      return next;
+    });
+    const packed = {
+      schema,
+      categories: schemaPack.categories,
+      headerSig: schemaPack.headerSig,
+      missingRoles: schemaPack.missingRoles || [],
+      validationSig: validationSig || ''
+    };
+    CacheHelper.putJson(CACHE_KEYS.LIVE_SCHEMA, packed, APP_CONFIG.CACHE_TTL_SECONDS);
+    CacheHelper.putPersistentJson(CACHE_KEYS.PROP_SCHEMA, packed);
+    return packed;
   }
 
   function resolveCategoriesAndHeaders_(lastCol, topVals, merges1Based) {
@@ -1099,73 +1159,83 @@ const SchemaModule = (() => {
 
     if (!isReadOnlySnapshot && lastRow >= APP_CONFIG.ROWS.DATA_START) {
       try {
-        const rules = sheet.getRange(APP_CONFIG.ROWS.DATA_START, 1, 1, lastCol).getDataValidations()[0];
+        const scanRows = Math.min(
+          APP_CONFIG.DROPDOWN_SCAN_ROWS,
+          lastRow - APP_CONFIG.ROWS.DATA_START + 1
+        );
+        const rulesGrid = sheet.getRange(APP_CONFIG.ROWS.DATA_START, 1, scanRows, lastCol).getDataValidations();
         const rangeCache = {};
         const helperSheetMatrixCache = {};
         const mainSheetName = sheet.getName();
+        const seenRule = new Array(lastCol).fill(false);
 
-        for (let c = 0; c < lastCol; c++) {
-          const rule = rules[c];
-          if (!rule) continue;
-          const critType = rule.getCriteriaType();
-          const critVals = rule.getCriteriaValues();
+        for (let r = 0; r < rulesGrid.length; r++) {
+          const rules = rulesGrid[r] || [];
+          for (let c = 0; c < lastCol; c++) {
+            if (seenRule[c]) continue;
+            const rule = rules[c];
+            if (!rule) continue;
+            seenRule[c] = true;
+            const critType = rule.getCriteriaType();
+            const critVals = rule.getCriteriaValues();
 
-          if (critType === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) {
-            colOptions[c] = (critVals[0] || []).map(v => String(v).trim()).filter(Boolean);
-          } else if (critType === SpreadsheetApp.DataValidationCriteria.VALUE_IN_RANGE) {
-            const srcRange = critVals[0];
-            if (srcRange) {
-              const srcSheet = srcRange.getSheet();
-              const srcSheetName = srcSheet.getName();
-              const cacheKey = srcSheetName + '!' + srcRange.getA1Notation();
+            if (critType === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) {
+              colOptions[c] = (critVals[0] || []).map(v => String(v).trim()).filter(Boolean);
+            } else if (critType === SpreadsheetApp.DataValidationCriteria.VALUE_IN_RANGE) {
+              const srcRange = critVals[0];
+              if (srcRange) {
+                const srcSheet = srcRange.getSheet();
+                const srcSheetName = srcSheet.getName();
+                const cacheKey = srcSheetName + '!' + srcRange.getA1Notation();
 
-              if (!rangeCache[cacheKey]) {
-                let rawOpts = null;
-                if (srcSheetName !== mainSheetName) {
-                  if (!(srcSheetName in helperSheetMatrixCache)) {
-                    const hLastR = srcSheet.getLastRow();
-                    const hLastC = srcSheet.getLastColumn();
-                    if (hLastR > 0 && hLastC > 0 && hLastR <= 2500 && hLastC <= 80) {
-                      helperSheetMatrixCache[srcSheetName] = srcSheet.getRange(1, 1, hLastR, hLastC).getDisplayValues();
-                    } else {
-                      helperSheetMatrixCache[srcSheetName] = null;
+                if (!rangeCache[cacheKey]) {
+                  let rawOpts = null;
+                  if (srcSheetName !== mainSheetName) {
+                    if (!(srcSheetName in helperSheetMatrixCache)) {
+                      const hLastR = srcSheet.getLastRow();
+                      const hLastC = srcSheet.getLastColumn();
+                      if (hLastR > 0 && hLastC > 0 && hLastR <= 2500 && hLastC <= 80) {
+                        helperSheetMatrixCache[srcSheetName] = srcSheet.getRange(1, 1, hLastR, hLastC).getDisplayValues();
+                      } else {
+                        helperSheetMatrixCache[srcSheetName] = null;
+                      }
                     }
-                  }
-                  const matrix = helperSheetMatrixCache[srcSheetName];
-                  if (matrix) {
-                    rawOpts = [];
-                    const r0 = srcRange.getRow() - 1;
-                    const c0 = srcRange.getColumn() - 1;
-                    const rEnd = Math.min(matrix.length, r0 + srcRange.getNumRows());
-                    const cEnd = Math.min(matrix[0].length, c0 + srcRange.getNumColumns());
-                    for (let rr = r0; rr < rEnd; rr++) {
-                      for (let cc = c0; cc < cEnd; cc++) {
-                        const s = String(matrix[rr][cc] || '').trim();
-                        if (s) rawOpts.push(s);
+                    const matrix = helperSheetMatrixCache[srcSheetName];
+                    if (matrix) {
+                      rawOpts = [];
+                      const r0 = srcRange.getRow() - 1;
+                      const c0 = srcRange.getColumn() - 1;
+                      const rEnd = Math.min(matrix.length, r0 + srcRange.getNumRows());
+                      const cEnd = Math.min(matrix[0].length, c0 + srcRange.getNumColumns());
+                      for (let rr = r0; rr < rEnd; rr++) {
+                        for (let cc = c0; cc < cEnd; cc++) {
+                          const s = String(matrix[rr][cc] || '').trim();
+                          if (s) rawOpts.push(s);
+                        }
                       }
                     }
                   }
+                  if (rawOpts === null) {
+                    const cappedRows = Math.min(srcRange.getNumRows(), 250);
+                    const cappedCols = Math.min(srcRange.getNumColumns(), 10);
+                    rawOpts = srcSheet
+                      .getRange(srcRange.getRow(), srcRange.getColumn(), cappedRows, cappedCols)
+                      .getDisplayValues()
+                      .flat()
+                      .map(v => String(v).trim())
+                      .filter(Boolean);
+                  }
+                  rangeCache[cacheKey] = Array.from(new Set(rawOpts));
                 }
-                if (rawOpts === null) {
-                  const cappedRows = Math.min(srcRange.getNumRows(), 250);
-                  const cappedCols = Math.min(srcRange.getNumColumns(), 10);
-                  rawOpts = srcSheet
-                    .getRange(srcRange.getRow(), srcRange.getColumn(), cappedRows, cappedCols)
-                    .getDisplayValues()
-                    .flat()
-                    .map(v => String(v).trim())
-                    .filter(Boolean);
+                if (rangeCache[cacheKey].length <= 200) {
+                  colOptions[c] = rangeCache[cacheKey];
                 }
-                rangeCache[cacheKey] = Array.from(new Set(rawOpts));
               }
-              if (rangeCache[cacheKey].length <= 200) {
-                colOptions[c] = rangeCache[cacheKey];
-              }
+            } else if (critType === SpreadsheetApp.DataValidationCriteria.CHECKBOX) {
+              validationTypes[c] = 'checkbox';
+            } else if (String(critType).indexOf('DATE') !== -1) {
+              validationTypes[c] = 'date';
             }
-          } else if (critType === SpreadsheetApp.DataValidationCriteria.CHECKBOX) {
-            validationTypes[c] = 'checkbox';
-          } else if (String(critType).indexOf('DATE') !== -1) {
-            validationTypes[c] = 'date';
           }
         }
       } catch (_) {}
@@ -1174,14 +1244,15 @@ const SchemaModule = (() => {
     const { schema, categories, missingRoles } = assembleSchemaObjects_(
       lastCol, catL1, catL2, rawColNames, colOptions, validationTypes, isTemplateFormula, formulaRefRow, isReadOnlySnapshot
     );
+    const validationSig = validationSignature_(colOptions, validationTypes);
 
     if (!isReadOnlySnapshot) {
-      const payloadToStore = { headerSig, schema, categories, missingRoles: missingRoles || [] };
+      const payloadToStore = { headerSig, schema, categories, missingRoles: missingRoles || [], validationSig };
       CacheHelper.putJson(CACHE_KEYS.LIVE_SCHEMA, payloadToStore, APP_CONFIG.CACHE_TTL_SECONDS);
       CacheHelper.putPersistentJson(CACHE_KEYS.PROP_SCHEMA, payloadToStore);
     }
 
-    return { schema, categories, headerSig, missingRoles: missingRoles || [] };
+    return { schema, categories, headerSig, missingRoles: missingRoles || [], validationSig };
   }
 
   function detectFinancialMeta_(catL1, catL2, label) {
@@ -1221,7 +1292,9 @@ const SchemaModule = (() => {
     colIndexToLetter,
     computeHeaderSig,
     getCachedLiveSchema,
-    buildSnapshotSchemaFromGrids
+    buildSnapshotSchemaFromGrids,
+    validationSignature: validationSignature_,
+    applyDropdownRules
   };
 })();
 
@@ -1628,6 +1701,134 @@ const FastSheetReader = (() => {
    * Reads Master Sheet metadata, _SYS_USERS, _SYS_SNAPSHOTS, headers, values, and formulas
    * in ~1.5s via Google Sheets REST API v4 without invoking SpreadsheetApp.openById().
    */
+  function readDropdownRules_(ssId, quotedSheet, lastCol) {
+    const start = APP_CONFIG.ROWS.DATA_START;
+    const end = start + APP_CONFIG.DROPDOWN_SCAN_ROWS - 1;
+    const grid = Sheets.Spreadsheets.get(ssId, {
+      ranges: [quotedSheet + '!' + start + ':' + end],
+      includeGridData: true,
+      fields: 'sheets(data(startRow,startColumn,rowData(values(dataValidation))))'
+    });
+    const sheets = (grid && grid.sheets) || [];
+    let block = null;
+    for (let s = 0; s < sheets.length && !block; s++) {
+      const blocks = (sheets[s] && sheets[s].data) || [];
+      for (let b = 0; b < blocks.length; b++) {
+        if (blocks[b] && blocks[b].rowData && blocks[b].rowData.length) {
+          block = blocks[b];
+          break;
+        }
+      }
+    }
+    if (!block) return null;
+
+    const colOptions = new Array(lastCol).fill(null);
+    const validationTypes = new Array(lastCol).fill('');
+    const seen = new Array(lastCol).fill(false);
+    const rowData = (block && block.rowData) || [];
+    const startCol = (block && block.startColumn) || 0;
+    const rangeRefs = [];
+
+    for (let r = 0; r < rowData.length; r++) {
+      const values = (rowData[r] && rowData[r].values) || [];
+      for (let i = 0; i < values.length; i++) {
+        const c = startCol + i;
+        if (c >= lastCol || seen[c]) continue;
+        const condition = values[i] && values[i].dataValidation && values[i].dataValidation.condition;
+        if (!condition || !condition.type) continue;
+        seen[c] = true;
+        const type = String(condition.type);
+        if (type === 'ONE_OF_LIST') {
+          colOptions[c] = (condition.values || [])
+            .map(item => String((item && item.userEnteredValue) || '').trim())
+            .filter(Boolean);
+        } else if (type === 'ONE_OF_RANGE') {
+          const raw = String((condition.values && condition.values[0] && condition.values[0].userEnteredValue) || '').trim();
+          if (raw) rangeRefs.push({ col: c, raw });
+        } else if (type === 'BOOLEAN') {
+          validationTypes[c] = 'checkbox';
+        } else if (type.indexOf('DATE') === 0) {
+          validationTypes[c] = 'date';
+        }
+      }
+    }
+
+    for (let i = 0; i < rangeRefs.length; i++) {
+      const resolved = dropdownRangeValues_(ssId, quotedSheet, rangeRefs[i].raw);
+      if (resolved && resolved.length && resolved.length <= 200) colOptions[rangeRefs[i].col] = resolved;
+    }
+
+    return {
+      colOptions,
+      validationTypes,
+      sig: SchemaModule.validationSignature(colOptions, validationTypes)
+    };
+  }
+
+  function dropdownRangeValues_(ssId, quotedMain, formula) {
+    const capped = capDropdownRange_(formula, quotedMain);
+    if (!capped) return null;
+    const got = Sheets.Spreadsheets.Values.get(ssId, capped, { valueRenderOption: 'FORMATTED_VALUE' });
+    const grid = (got && got.values) || [];
+    const found = [];
+    const seen = {};
+    for (let r = 0; r < grid.length && r < 250; r++) {
+      const line = grid[r] || [];
+      const width = Math.min(line.length, 10);
+      for (let c = 0; c < width; c++) {
+        const text = String(line[c] || '').trim();
+        if (!text || seen[text]) continue;
+        seen[text] = true;
+        found.push(text);
+      }
+    }
+    return found;
+  }
+
+  function capDropdownRange_(formula, quotedMain) {
+    let expr = String(formula || '').trim().replace(/^=/, '').replace(/\$/g, '');
+    if (!expr) return null;
+    let sheetPrefix = quotedMain;
+    let cells = expr;
+    if (expr.charAt(0) === "'") {
+      let name = '';
+      let i = 1;
+      while (i < expr.length) {
+        if (expr.charAt(i) === "'") {
+          if (expr.charAt(i + 1) === "'") {
+            name += "'";
+            i += 2;
+            continue;
+          }
+          i += 1;
+          if (expr.charAt(i) === '!') i += 1;
+          cells = expr.slice(i);
+          sheetPrefix = "'" + name.replace(/'/g, "''") + "'";
+          break;
+        }
+        name += expr.charAt(i);
+        i += 1;
+      }
+    } else if (expr.indexOf('!') !== -1) {
+      const cut = expr.indexOf('!');
+      sheetPrefix = "'" + expr.slice(0, cut).replace(/'/g, "''") + "'";
+      cells = expr.slice(cut + 1);
+    }
+    const parts = cells.split(':');
+    const start = splitA1Cell_(parts[0]);
+    const finish = parts[1] ? splitA1Cell_(parts[1]) : start;
+    if (!start || !finish) return null;
+    const row1 = Math.min(start.row, finish.row);
+    const row2 = Math.min(Math.max(start.row, finish.row), row1 + 249);
+    return sheetPrefix + '!' + start.col + row1 + ':' + finish.col + row2;
+  }
+
+  function splitA1Cell_(text) {
+    const match = String(text || '').match(/^([A-Za-z]+)(\d+)?$/);
+    if (!match) return null;
+    return { col: match[1].toUpperCase(), row: match[2] ? parseInt(match[2], 10) : 1 };
+  }
+
   function fetchMasterBundle(opts) {
     if (!isAvailable()) return null;
     const forceSchema = Boolean(opts && opts.forceSchema);
@@ -1707,9 +1908,16 @@ const FastSheetReader = (() => {
         merges1Based
       );
 
+      let dropdowns = null;
+      try {
+        dropdowns = readDropdownRules_(ssId, qMain, lastCol);
+      } catch (dropdownErr) {
+        console.warn('[FastSheetReader dropdown rules]', dropdownErr);
+      }
+
       let schemaPack = !forceSchema ? SchemaModule.getCachedLiveSchema(headerSig) : null;
       if (!schemaPack) {
-        // Only open SpreadsheetApp if columns changed or user requested a forced schema/dropdown refresh
+        // Only open SpreadsheetApp if columns changed or user requested a forced schema refresh
         const ss = SysModule.ensureInitialized(forceSchema);
         const liveSheet = SysModule.resolveMainSheet(ss);
         schemaPack = SchemaModule.extractSchema(liveSheet, false, {
@@ -1717,6 +1925,14 @@ const FastSheetReader = (() => {
           rawValues: unformattedGrid.slice(APP_CONFIG.ROWS.DATA_START - 1),
           rawFormulas: formulaGrid.slice(APP_CONFIG.ROWS.DATA_START - 1)
         });
+      }
+      if (dropdowns && schemaPack.validationSig !== dropdowns.sig) {
+        schemaPack = SchemaModule.applyDropdownRules(
+          schemaPack,
+          dropdowns.colOptions,
+          dropdowns.validationTypes,
+          dropdowns.sig
+        );
       }
 
       const { rows, distinct3Digits } = buildRowsFromApiGrids_(

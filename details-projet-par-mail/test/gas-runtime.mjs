@@ -525,6 +525,45 @@ export function createRuntime(files, options = {}) {
     { name: 'Lea Martin', email: 'lea.martin@airbus.com' }
   ];
 
+  function dvToApi(dv) {
+    if (!dv || typeof dv.getCriteriaType !== 'function') return null;
+    const type = dv.getCriteriaType();
+    if (type === 'VALUE_IN_LIST') {
+      const opts = (dv.getCriteriaValues()[0] || []);
+      return {
+        condition: {
+          type: 'ONE_OF_LIST',
+          values: opts.map(value => ({ userEnteredValue: String(value) }))
+        }
+      };
+    }
+    if (type === 'CHECKBOX') return { condition: { type: 'BOOLEAN' } };
+    if (type === 'VALUE_IN_RANGE') {
+      const range = dv.getCriteriaValues()[0];
+      const a1 = range && range.getA1Notation ? range.getA1Notation() : String(range || '');
+      const sheetName = range && range.getSheet ? range.getSheet().getName() : '';
+      const formula = sheetName ? "='" + String(sheetName).replace(/'/g, "''") + "'!" + a1 : '=' + a1;
+      return { condition: { type: 'ONE_OF_RANGE', values: [{ userEnteredValue: formula }] } };
+    }
+    if (String(type).indexOf('DATE') !== -1) return { condition: { type: 'DATE_IS_VALID_DATE' } };
+    return null;
+  }
+
+  function gridDataFor(sheet, a1) {
+    const cols = Math.max(lastColumn(sheet), 1);
+    const rowData = [];
+    for (let r = 0; r < a1.numRows; r++) {
+      const values = [];
+      for (let c = 0; c < cols; c++) {
+        const cell = readCell(sheet, a1.row + r, c + 1);
+        const apiDv = cell && cell.dv ? dvToApi(cell.dv) : null;
+        values.push(apiDv ? { dataValidation: apiDv } : {});
+      }
+      rowData.push({ values });
+    }
+    return { startRow: a1.row - 1, startColumn: a1.col - 1, rowData };
+  }
+
   const sandbox = {
     console: options.console || console,
     MASTER_ID,
@@ -639,15 +678,27 @@ export function createRuntime(files, options = {}) {
     },
     Sheets: {
       Spreadsheets: {
-        get(id) {
+        get(id, options) {
           const workbook = state.workbooks.get(id);
           if (!workbook) throw new Error('Spreadsheet not found: ' + id);
           return {
             properties: { title: workbook.title, timeZone: workbook.timeZone },
-            sheets: workbook.sheets.map(sheet => ({
-              properties: { sheetId: sheet.sheetId, title: sheet.name },
-              merges: sheet.merges
-            }))
+            sheets: workbook.sheets.map(sheet => {
+              const entry = {
+                properties: { sheetId: sheet.sheetId, title: sheet.name },
+                merges: sheet.merges
+              };
+              if (options && options.includeGridData) {
+                const data = [];
+                for (const range of options.ranges || []) {
+                  const parsed = parseSheetsRange(range);
+                  if (parsed.sheetName && parsed.sheetName !== sheet.name) continue;
+                  data.push(gridDataFor(sheet, parseA1(parsed.rest || '1:1')));
+                }
+                entry.data = data;
+              }
+              return entry;
+            })
           };
         },
         batchUpdate(body, id) {

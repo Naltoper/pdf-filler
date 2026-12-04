@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { buildWorkbook, buildShiftedTopicWorkbook, createRuntime, SAMPLE_PROJECTS } from './gas-runtime.mjs';
+import { buildWorkbook, buildShiftedTopicWorkbook, createRuntime, SAMPLE_PROJECTS, validationList } from './gas-runtime.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const appDir = path.join(root, 'apps-script');
@@ -98,6 +98,10 @@ check('appsscript.json enables the V8 runtime, Sheets and People', () => {
 
 check('Index.html pulls Styles in, and both client scripts parse', () => {
   const html = fs.readFileSync(path.join(appDir, 'Index.html'), 'utf8');
+  assert.match(html, /schemaOptionsForRole\(payload, 'FORUM'\)/);
+  assert.match(html, /schemaOptionsForRole\(payload, 'STATUS'\)/);
+  assert.match(html, /schemaOptionsForRole\(payload, 'FUNDING_L1'\)/);
+  assert.match(html, /schemaOptionsForRole\(STATE\.tabCache\[STATE\.activeTabId\], 'FUNDING_L2'\)/);
   assert.match(html, /<\?!=\s*include\('Styles'\);\s*\?>/);
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   assert.equal(scripts.length, 2);
@@ -571,6 +575,26 @@ check('Topic type in column B does not steal Topic Name, and a blank type is ref
   assert.equal(written[2].v, 'ES-0003');
   assert.equal(written[3].v, 'Night sortie');
   assert.equal(written[4].v, 'ESA');
+});
+
+function choiceList(options) {
+  return Array.from(options || [], value => String(value));
+}
+
+check('a new dropdown choice shows up on the next sync without a header change', () => {
+  const warm = must(app.apiSyncLiveState(), 'warm dropdown sync');
+  assert.deepEqual(choiceList(column(warm.liveTab.schema, 'Status').options), ['Draft', 'Go', 'Hold']);
+
+  sheetCell(master, 'S&S Projects Database', 5, 8).dv = validationList(['Draft', 'Go', 'Hold', 'Retired']);
+  const added = must(app.apiSyncLiveState(), 'dropdown sync');
+  const status = column(added.liveTab.schema, 'Status');
+  assert.deepEqual(choiceList(status.options), ['Draft', 'Go', 'Hold', 'Retired']);
+  assert.equal(status.type, 'select');
+
+  sheetCell(master, 'S&S Projects Database', 5, 8).dv = null;
+  sheetCell(master, 'S&S Projects Database', 6, 8).dv = validationList(['Draft', 'Go', 'Hold', 'Parked']);
+  const lowerRow = must(app.apiSyncLiveState(), 'row 6 dropdown sync');
+  assert.deepEqual(choiceList(column(lowerRow.liveTab.schema, 'Status').options), ['Draft', 'Go', 'Hold', 'Parked']);
 });
 
 console.log(process.exitCode ? 'Stopped on the first failed check.' : passed + ' checks passed.');

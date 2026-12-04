@@ -1139,18 +1139,10 @@
       const prevFundL2 = resetValues ? 'ALL' : document.getElementById('filterFundingL2').value;
 
       const selType = document.getElementById('filterType');
-      const typeCol = (payload.schema || []).find(c => c.role === 'TOPIC_TYPE');
-      const schemaTypeOpts = (typeCol && Array.isArray(typeCol.options)) ? typeCol.options : [];
-      const seenType = new Set();
-      const typeOptions = [];
-      schemaTypeOpts.concat(extractDistinctColValues(rows, STATE.colMap.type)).forEach(raw => {
-        const label = String(raw || '').trim();
-        if (!label) return;
-        const key = label.toLowerCase();
-        if (seenType.has(key)) return;
-        seenType.add(key);
-        typeOptions.push(label);
-      });
+      const typeOptions = mergeChoiceLabels(
+        schemaOptionsForRole(payload, 'TOPIC_TYPE'),
+        extractDistinctColValues(rows, STATE.colMap.type)
+      );
       selType.innerHTML = '<option value="ALL">All Types</option>' +
         typeOptions.map(t => '<option value="' + escAttr(t) + '">Type: ' + escHtml(t) + '</option>').join('');
       selType.value = [...selType.options].some(o => o.value === prevType) ? prevType : 'ALL';
@@ -1165,17 +1157,17 @@
       sel3d.value = [...sel3d.options].some(o => o.value === prev3d) ? prev3d : 'ALL';
 
       const selForum = document.getElementById('filterForum');
-      const forums = extractDistinctColValues(rows, STATE.colMap.forum);
+      const forums = mergeChoiceLabels(schemaOptionsForRole(payload, 'FORUM'), extractDistinctColValues(rows, STATE.colMap.forum));
       selForum.innerHTML = '<option value="ALL">All Forums</option>' + forums.map(f => '<option value="' + escAttr(f) + '">Forum: ' + escHtml(f) + '</option>').join('');
       selForum.value = [...selForum.options].some(o => o.value === prevForum) ? prevForum : 'ALL';
 
       const selStatus = document.getElementById('filterStatus');
-      const statuses = extractDistinctColValues(rows, STATE.colMap.status);
+      const statuses = mergeChoiceLabels(schemaOptionsForRole(payload, 'STATUS'), extractDistinctColValues(rows, STATE.colMap.status));
       selStatus.innerHTML = '<option value="ALL">All Statuses</option>' + statuses.map(s => '<option value="' + escAttr(s) + '">Status: ' + escHtml(s) + '</option>').join('');
       selStatus.value = [...selStatus.options].some(o => o.value === prevStatus) ? prevStatus : 'ALL';
 
       const selFundL1 = document.getElementById('filterFundingL1');
-      const fundingsL1 = extractDistinctColValues(rows, STATE.colMap.fundingL1);
+      const fundingsL1 = mergeChoiceLabels(schemaOptionsForRole(payload, 'FUNDING_L1'), extractDistinctColValues(rows, STATE.colMap.fundingL1));
       selFundL1.innerHTML = '<option value="ALL">All Funding L1</option>' +
         fundingsL1.map(f => '<option value="' + escAttr(f) + '">Funding L1: ' + escHtml(f) + '</option>').join('');
       selFundL1.value = [...selFundL1.options].some(o => o.value === prevFundL1) ? prevFundL1 : 'ALL';
@@ -1198,7 +1190,10 @@
       const scopedRows = (activeFundL1 && activeFundL1 !== 'ALL' && colL1 >= 0)
         ? rows.filter(r => String(r.v[colL1] || '').trim() === activeFundL1)
         : rows;
-      const fundingsL2 = extractDistinctColValues(scopedRows, STATE.colMap.fundingL2);
+      const fundingsL2 = mergeChoiceLabels(
+        schemaOptionsForRole(STATE.tabCache[STATE.activeTabId], 'FUNDING_L2'),
+        extractDistinctColValues(scopedRows, STATE.colMap.fundingL2)
+      );
       selFundL2.innerHTML = '<option value="ALL">All Funding L2</option>' +
         fundingsL2.map(f => '<option value="' + escAttr(f) + '">Funding L2: ' + escHtml(f) + '</option>').join('');
       selFundL2.value = [...selFundL2.options].some(o => o.value === prevFundL2) ? prevFundL2 : 'ALL';
@@ -1212,6 +1207,28 @@
       const curL2 = document.getElementById('filterFundingL2').value;
       populateFundingL2Select(rows, curL1, curL2);
       applyFiltersAndRender();
+    }
+
+    function schemaOptionsForRole(payload, role) {
+      const col = (payload && payload.schema || []).find(c => c.role === role);
+      return (col && Array.isArray(col.options)) ? col.options : [];
+    }
+
+    function mergeChoiceLabels(primary, extra) {
+      const seen = new Set();
+      const out = [];
+      const lists = [primary || [], extra || []];
+      for (let i = 0; i < lists.length; i++) {
+        for (let j = 0; j < lists[i].length; j++) {
+          const label = String(lists[i][j] || '').trim();
+          if (!label || label === '-') continue;
+          const key = label.toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          out.push(label);
+        }
+      }
+      return out;
     }
 
     function extractDistinctColValues(rows, colIdx) {
