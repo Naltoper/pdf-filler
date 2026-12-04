@@ -333,40 +333,28 @@
 
         <div id="admPaneUsers" style="display:none;">
           <div class="user-form-card">
-            <div style="font-weight:700; margin-bottom:10px; font-size:13.5px;">Add or update user access in _SYS_USERS</div>
-            <div class="user-form-row">
-              <div class="field-item email-ac-wrap" id="usrEmailAcWrap">
-                <label class="field-label">Airbus Email (@airbus.com)</label>
-                <input
-                  type="text"
-                  id="usrEmailInput"
-                  class="f-control"
-                  placeholder="Search name or email (e.g., Nicolas)…"
-                  autocomplete="off"
-                  spellcheck="false"
-                  oninput="onUsrEmailInput()"
-                  onkeydown="onUsrEmailKeydown(event)"
-                  onfocus="onUsrEmailInput()"
-                >
-                <div id="usrEmailDropdown" class="email-ac-dropdown" style="display:none;"></div>
-              </div>
-              <div class="field-item">
-                <label class="field-label">Role</label>
-                <select id="usrRoleInput" class="f-control" onchange="onUsrRoleChange()">
-                  <option value="EDITOR">EDITOR (Write access on assigned 3Digits)</option>
-                  <option value="ADMIN">ADMIN (Full access + Snapshots)</option>
-                  <option value="VIEWER">VIEWER (Global read-only)</option>
-                </select>
-              </div>
-              <div class="field-item">
-                <label class="field-label">3Digit Scope(s) (e.g., ESA or ESA,ESV)</label>
-                <input type="text" id="usr3dInput" class="f-control" placeholder="ESA, EST…">
-              </div>
-              <div>
-                <button type="button" class="btn btn-primary-blue" onclick="saveUserAccess()">Save</button>
-              </div>
+            <div style="font-weight:700; margin-bottom:4px; font-size:13.5px;">Add or update user access in _SYS_USERS</div>
+            <div style="font-size:12.5px; color:var(--text-secondary); margin-bottom:10px;">Search a name, then press Enter. Each person gets a line. New people start as Editor. One Save writes the whole list.</div>
+            <div class="field-item email-ac-wrap" id="usrEmailAcWrap">
+              <label class="field-label">Airbus Email (@airbus.com)</label>
+              <input
+                type="text"
+                id="usrEmailInput"
+                class="f-control"
+                placeholder="Search name or email, then press Enter…"
+                autocomplete="off"
+                spellcheck="false"
+                oninput="onUsrEmailInput()"
+                onkeydown="onUsrEmailKeydown(event)"
+                onfocus="onUsrEmailInput()"
+              >
+              <div id="usrEmailDropdown" class="email-ac-dropdown" style="display:none;"></div>
             </div>
+            <div id="usrPendingList" class="user-pending-list"></div>
             <div id="usrQuick3dChips" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:10px;"></div>
+            <div style="display:flex; justify-content:flex-end; margin-top:12px;">
+              <button type="button" id="usrSaveBtn" class="btn btn-primary-blue" onclick="saveUserAccess()">Save</button>
+            </div>
           </div>
 
           <table class="users-table">
@@ -2161,6 +2149,7 @@
       document.getElementById('admTabUsers').classList.toggle('is-active', !isM);
       document.getElementById('admPaneMilestones').style.display = isM ? 'block' : 'none';
       document.getElementById('admPaneUsers').style.display = isM ? 'none' : 'block';
+      if (!isM) renderPendingUsers_();
       if (!isM && !STATE.adminUsers.length) await loadAdminUsers();
     }
 
@@ -2255,20 +2244,157 @@
       return adminUsersFetchPromise;
     }
 
-    function onUsrRoleChange() {
-      const role = document.getElementById('usrRoleInput').value;
-      const inp3d = document.getElementById('usr3dInput');
-      if (role === 'ADMIN') { inp3d.value = 'ALL'; inp3d.disabled = true; }
-      else if (role === 'VIEWER') { inp3d.value = ''; inp3d.disabled = true; }
-      else { if (inp3d.value === 'ALL') inp3d.value = ''; inp3d.disabled = false; }
+    const USER_BATCH = [];
+    let userBatchFocus = '';
+    let userSaveInFlight = false;
+
+    function pendingDomId_(email) {
+      return String(email || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
+    }
+
+    function syncPendingFromDom_() {
+      for (let i = 0; i < USER_BATCH.length; i++) {
+        const person = USER_BATCH[i];
+        const domId = pendingDomId_(person.email);
+        const roleEl = document.getElementById('pendRole-' + domId);
+        const scopeEl = document.getElementById('pend3d-' + domId);
+        if (roleEl) person.role = roleEl.value;
+        if (scopeEl && person.role === 'EDITOR') {
+          person.allowed3Digits = scopeEl.value.split(/[,;|]/).map(s => s.trim().toUpperCase()).filter(Boolean);
+        }
+      }
+    }
+
+    function renderPendingUsers_() {
+      const box = document.getElementById('usrPendingList');
+      if (!box) return;
+      if (!USER_BATCH.length) {
+        box.innerHTML = '<div class="user-pending-empty">Nobody in this list yet. Search a name and press Enter.</div>';
+        return;
+      }
+      box.innerHTML = USER_BATCH.map(person => {
+        const domId = pendingDomId_(person.email);
+        const role = person.role || 'EDITOR';
+        const scopeDisabled = role !== 'EDITOR';
+        const scopeValue = role === 'ADMIN' ? 'ALL' : (role === 'VIEWER' ? '' : (person.allowed3Digits || []).join(', '));
+        return (
+          '<div class="user-pending-row">' +
+            '<div class="user-pending-who">' +
+              '<div class="user-pending-name">' + escHtml(person.displayName || person.email) + '</div>' +
+              '<div class="user-pending-email">' + escHtml(person.email) + '</div>' +
+            '</div>' +
+            '<div class="field-item">' +
+              '<label class="field-label">Role</label>' +
+              '<select id="pendRole-' + domId + '" class="f-control" onchange="onPendingRoleChange(\'' + domId + '\')">' +
+                '<option value="EDITOR"' + (role === 'EDITOR' ? ' selected' : '') + '>EDITOR</option>' +
+                '<option value="ADMIN"' + (role === 'ADMIN' ? ' selected' : '') + '>ADMIN</option>' +
+                '<option value="VIEWER"' + (role === 'VIEWER' ? ' selected' : '') + '>VIEWER</option>' +
+              '</select>' +
+            '</div>' +
+            '<div class="field-item">' +
+              '<label class="field-label">3Digit scope</label>' +
+              '<input type="text" id="pend3d-' + domId + '" class="f-control" placeholder="ESA, EST…"' +
+                ' value="' + escAttr(scopeValue) + '"' +
+                (scopeDisabled ? ' disabled' : '') +
+                ' onfocus="setPendingFocus(\'' + escAttr(person.email) + '\')"' +
+                ' oninput="onPending3dInput(\'' + domId + '\')">' +
+            '</div>' +
+            '<button type="button" class="btn btn-danger-ghost btn-sm" onclick="removePendingUser(\'' + domId + '\')">Remove</button>' +
+          '</div>'
+        );
+      }).join('');
+    }
+
+    function addPendingUser_(person) {
+      const email = String((person && person.email) || '').trim().toLowerCase();
+      if (!email || email.indexOf('@') === -1) {
+        showToast('Invalid email address.', 'error');
+        return;
+      }
+      if (USER_BATCH.some(item => item.email === email)) {
+        userBatchFocus = email;
+        showToast(email + ' is already in the list.', 'info', 2200);
+        document.getElementById('usrEmailInput').value = '';
+        closeUsrEmailDropdown();
+        return;
+      }
+      const existing = (STATE.adminUsers || []).find(u => String(u.email || '').toLowerCase() === email);
+      USER_BATCH.push({
+        email: email,
+        displayName: (existing && existing.displayName) || person.displayName || email,
+        role: existing ? (existing.role || 'EDITOR') : 'EDITOR',
+        allowed3Digits: existing && Array.isArray(existing.allowed3Digits) ? existing.allowed3Digits.slice() : []
+      });
+      userBatchFocus = email;
+      document.getElementById('usrEmailInput').value = '';
+      EMAIL_AC.selectedEmail = '';
+      EMAIL_AC.selectedDisplayName = '';
+      closeUsrEmailDropdown();
+      renderPendingUsers_();
+      document.getElementById('usrEmailInput').focus();
+    }
+
+    function commitTypedEmail_() {
+      const raw = document.getElementById('usrEmailInput').value.trim();
+      if (!raw) return;
+      if (raw.indexOf('@') === -1) {
+        showToast('Choose a person in the list, or type a full email.', 'error');
+        return;
+      }
+      const email = raw.toLowerCase();
+      addPendingUser_({
+        email: email,
+        displayName: email === EMAIL_AC.selectedEmail ? EMAIL_AC.selectedDisplayName : ''
+      });
+    }
+
+    function onPendingRoleChange(domId) {
+      const person = USER_BATCH.find(item => pendingDomId_(item.email) === domId);
+      if (!person) return;
+      const roleEl = document.getElementById('pendRole-' + domId);
+      person.role = roleEl ? roleEl.value : 'EDITOR';
+      if (person.role === 'ADMIN') person.allowed3Digits = ['ALL'];
+      if (person.role === 'VIEWER') person.allowed3Digits = [];
+      userBatchFocus = person.email;
+      renderPendingUsers_();
+    }
+
+    function onPending3dInput(domId) {
+      const person = USER_BATCH.find(item => pendingDomId_(item.email) === domId);
+      const scopeEl = document.getElementById('pend3d-' + domId);
+      if (!person || !scopeEl) return;
+      person.allowed3Digits = scopeEl.value.split(/[,;|]/).map(s => s.trim().toUpperCase()).filter(Boolean);
+      userBatchFocus = person.email;
+    }
+
+    function setPendingFocus(email) {
+      userBatchFocus = String(email || '').toLowerCase();
+    }
+
+    function removePendingUser(domId) {
+      const idx = USER_BATCH.findIndex(item => pendingDomId_(item.email) === domId);
+      if (idx === -1) return;
+      if (USER_BATCH[idx].email === userBatchFocus) userBatchFocus = '';
+      USER_BATCH.splice(idx, 1);
+      renderPendingUsers_();
     }
 
     function append3dToUserForm(code) {
-      const inp = document.getElementById('usr3dInput');
-      if (inp.disabled) return;
-      const cur = inp.value.split(/[,;|]/).map(s => s.trim().toUpperCase()).filter(Boolean);
-      if (!cur.includes(code)) cur.push(code);
-      inp.value = cur.join(', ');
+      syncPendingFromDom_();
+      const person = USER_BATCH.find(item => item.email === userBatchFocus) || USER_BATCH[USER_BATCH.length - 1];
+      if (!person) {
+        showToast('Add a person first.', 'info');
+        return;
+      }
+      if (person.role !== 'EDITOR') {
+        showToast('3Digit scope applies to Editors.', 'info');
+        return;
+      }
+      const cur = person.allowed3Digits || [];
+      if (cur.indexOf(code) === -1) cur.push(code);
+      person.allowed3Digits = cur;
+      userBatchFocus = person.email;
+      renderPendingUsers_();
     }
 
     const EMAIL_AC = {
@@ -2493,6 +2619,16 @@
         return;
       }
 
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (isOpen && EMAIL_AC.items.length && EMAIL_AC.activeIndex >= 0 && EMAIL_AC.items[EMAIL_AC.activeIndex]) {
+          selectUsrEmailSuggestion(EMAIL_AC.activeIndex);
+        } else {
+          commitTypedEmail_();
+        }
+        return;
+      }
+
       if (!isOpen || !EMAIL_AC.items.length) return;
 
       if (e.key === 'ArrowDown') {
@@ -2501,11 +2637,6 @@
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         setUsrEmailActiveIdx((EMAIL_AC.activeIndex - 1 + EMAIL_AC.items.length) % EMAIL_AC.items.length);
-      } else if (e.key === 'Enter') {
-        if (EMAIL_AC.activeIndex >= 0 && EMAIL_AC.items[EMAIL_AC.activeIndex]) {
-          e.preventDefault();
-          selectUsrEmailSuggestion(EMAIL_AC.activeIndex);
-        }
       }
     }
 
@@ -2514,20 +2645,7 @@
       if (!item) return;
       clearTimeout(EMAIL_AC.timer);
       EMAIL_AC.reqSeq++;
-
-      const existingIdx = STATE.adminUsers.findIndex(
-        u => u.email.toLowerCase() === item.email.toLowerCase()
-      );
-
-      if (existingIdx !== -1) {
-        prefillUserForm(existingIdx);
-        showToast('Loaded existing permissions for ' + item.displayName + '.', 'info', 2600);
-      } else {
-        document.getElementById('usrEmailInput').value = item.email;
-        EMAIL_AC.selectedEmail = item.email.toLowerCase();
-        EMAIL_AC.selectedDisplayName = item.displayName || '';
-      }
-      closeUsrEmailDropdown();
+      addPendingUser_({ email: item.email, displayName: item.displayName || '' });
     }
 
     function closeUsrEmailDropdown() {
@@ -2540,45 +2658,51 @@
     function prefillUserForm(idx) {
       const u = STATE.adminUsers[idx];
       if (!u) return;
-      closeUsrEmailDropdown();
-      document.getElementById('usrEmailInput').value = u.email;
-      EMAIL_AC.selectedEmail = u.email.toLowerCase();
-      EMAIL_AC.selectedDisplayName = u.displayName || '';
-      document.getElementById('usrRoleInput').value = u.role;
-      onUsrRoleChange();
-      if (u.role === 'EDITOR') document.getElementById('usr3dInput').value = (u.allowed3Digits || []).join(', ');
+      addPendingUser_({ email: u.email, displayName: u.displayName || '' });
     }
 
     async function saveUserAccess() {
       closeUsrEmailDropdown();
-      const email = document.getElementById('usrEmailInput').value.trim();
-      const role = document.getElementById('usrRoleInput').value;
-      const allowed3Digits = document.getElementById('usr3dInput').value.trim();
-      if (!email || !email.includes('@')) { showToast('Invalid email address.', 'error'); return; }
-      if (role === 'EDITOR' && !allowed3Digits) { showToast('Specify at least one 3Digit scope.', 'error'); return; }
+      syncPendingFromDom_();
+      if (userSaveInFlight) {
+        showToast('The previous save is still running.', 'info');
+        return;
+      }
+      if (!USER_BATCH.length) {
+        showToast('Add at least one person.', 'error');
+        return;
+      }
+      for (let i = 0; i < USER_BATCH.length; i++) {
+        const person = USER_BATCH[i];
+        if (person.role === 'EDITOR' && !(person.allowed3Digits && person.allowed3Digits.length)) {
+          showToast('Specify at least one 3Digit for ' + person.email + '.', 'error');
+          return;
+        }
+      }
 
-      const displayName = (email.toLowerCase() === EMAIL_AC.selectedEmail)
-        ? EMAIL_AC.selectedDisplayName
-        : '';
-
-      const saveBtn = document.querySelector('#admPaneUsers .user-form-row .btn-primary-blue');
+      const records = USER_BATCH.map(person => ({
+        email: person.email,
+        role: person.role,
+        allowed3Digits: person.role === 'EDITOR' ? person.allowed3Digits.join(', ') : '',
+        displayName: person.displayName || ''
+      }));
+      const saveBtn = document.getElementById('usrSaveBtn');
+      userSaveInFlight = true;
       if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving…'; }
 
       try {
-        const res = await callServer('apiAdminUsersAction', {
-          action: 'UPSERT',
-          userRecord: { email, role, allowed3Digits, displayName }
-        });
+        const res = await callServer('apiAdminUsersAction', { action: 'UPSERT_MANY', userRecords: records });
         STATE.adminUsers = res.users || [];
         seedKnownPeopleFromAdminUsers();
+        USER_BATCH.splice(0, USER_BATCH.length);
+        userBatchFocus = '';
+        renderPendingUsers_();
         renderAdminUsersTable();
-        document.getElementById('usrEmailInput').value = '';
-        EMAIL_AC.selectedEmail = '';
-        EMAIL_AC.selectedDisplayName = '';
         showToast(res.message || 'Permissions saved.', 'success');
       } catch (err) {
-        showToast(err.message, 'error');
+        showToast(err.message || 'Save failed.', 'error');
       } finally {
+        userSaveInFlight = false;
         if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save'; }
       }
     }

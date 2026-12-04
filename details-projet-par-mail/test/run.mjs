@@ -422,6 +422,17 @@ check('an admin can add and remove users, but not their own account', () => {
     userRecord: { email: 'lea.martin@airbus.com', role: 'EDITOR', allowed3Digits: ['ESL'], displayName: 'Lea Martin' }
   }), 'upsert');
   assert.ok(added.users.some(user => user.email === 'lea.martin@airbus.com' && user.allowed3Digits.includes('ESL')));
+  const batch = must(app.apiAdminUsersAction({
+    action: 'UPSERT_MANY',
+    userRecords: [
+      { email: 'lea.martin@airbus.com', role: 'EDITOR', allowed3Digits: 'ESA, EST', displayName: 'Lea Martin' },
+      { email: 'new.editor@airbus.com', role: 'VIEWER', displayName: 'New Editor' }
+    ]
+  }), 'upsert many');
+  const lea = batch.users.find(user => user.email === 'lea.martin@airbus.com');
+  const created = batch.users.find(user => user.email === 'new.editor@airbus.com');
+  assert.ok(lea.allowed3Digits.includes('ESA') && lea.allowed3Digits.includes('EST'));
+  assert.equal(created.role, 'VIEWER');
   const removed = must(app.apiAdminUsersAction({ action: 'DELETE', email: 'viewer@airbus.com' }), 'delete');
   assert.equal(removed.users.some(user => user.email === 'viewer@airbus.com'), false);
   const suicide = app.apiAdminUsersAction({ action: 'DELETE', email: 'admin.deploy@airbus.com' });

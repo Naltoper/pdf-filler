@@ -617,25 +617,46 @@ const AuthModule = (() => {
     }
   }
 
-  function upsertUser(adminUser, record) {
-    requireEffectiveAdmin(adminUser);
-    const email = String(record.email || '').trim().toLowerCase();
-    if (!email || !email.includes('@')) throw new Error('Invalid email address.');
+  function normalizeUserRecord_(record) {
+    const email = String((record && record.email) || '').trim().toLowerCase();
+    if (!email || email.indexOf('@') === -1) throw new Error('Invalid email address.');
 
-    const role = ['ADMIN', 'EDITOR', 'VIEWER'].includes(String(record.role || '').toUpperCase())
+    const role = ['ADMIN', 'EDITOR', 'VIEWER'].includes(String((record && record.role) || '').toUpperCase())
       ? String(record.role).toUpperCase()
       : 'EDITOR';
 
-    let raw3d = Array.isArray(record.allowed3Digits)
+    let raw3d = Array.isArray(record && record.allowed3Digits)
       ? record.allowed3Digits.join(',')
-      : String(record.allowed3Digits || '');
+      : String((record && record.allowed3Digits) || '');
     raw3d = raw3d.toUpperCase().split(/[,;|]/).map(s => s.trim()).filter(Boolean).join(',');
     if (role === 'ADMIN') raw3d = 'ALL';
     if (role === 'VIEWER') raw3d = '';
 
-    const displayName = String(record.displayName || '').trim() || SysModule.formatNameFromEmail(email);
+    const displayName = String((record && record.displayName) || '').trim() || SysModule.formatNameFromEmail(email);
     const nowIso = new Date().toISOString();
-    const newRow = [email, role, raw3d, displayName, nowIso];
+    return { email: email, role: role, raw3d: raw3d, newRow: [email, role, raw3d, displayName, nowIso] };
+  }
+
+  function upsertUser(adminUser, record) {
+    return upsertUsers(adminUser, [record]);
+  }
+
+  function upsertUsers(adminUser, records) {
+    requireEffectiveAdmin(adminUser);
+    const list = Array.isArray(records) ? records : [];
+    if (!list.length) throw new Error('Add at least one person.');
+
+    const prepared = [];
+    const seen = {};
+    for (let i = 0; i < list.length; i++) {
+      const row = normalizeUserRecord_(list[i]);
+      if (seen[row.email]) throw new Error('Duplicate email: ' + row.email);
+      seen[row.email] = true;
+      prepared.push(row);
+    }
+
+    const nowIso = new Date().toISOString();
+    for (let i = 0; i < prepared.length; i++) prepared[i].newRow[4] = nowIso;
 
     const lock = LockService.getScriptLock();
     if (!lock.tryLock(15000)) {
@@ -653,31 +674,37 @@ const AuthModule = (() => {
           });
           const rows = (getRes && getRes.values) ? getRes.values : [];
 
-          let foundIdx = -1;
-          for (let i = 0; i < rows.length; i++) {
-            if (String((rows[i] && rows[i][0]) || '').trim().toLowerCase() === email) {
-              foundIdx = i;
-              break;
+          const toAppend = [];
+          for (let p = 0; p < prepared.length; p++) {
+            const row = prepared[p];
+            let foundIdx = -1;
+            for (let i = 0; i < rows.length; i++) {
+              if (String((rows[i] && rows[i][0]) || '').trim().toLowerCase() === row.email) {
+                foundIdx = i;
+                break;
+              }
+            }
+            if (foundIdx !== -1) {
+              const sheetRowNum = foundIdx + 2;
+              Sheets.Spreadsheets.Values.update(
+                { values: [row.newRow] },
+                ssId,
+                qUsers + '!A' + sheetRowNum + ':E' + sheetRowNum,
+                { valueInputOption: 'RAW' }
+              );
+              rows[foundIdx] = row.newRow;
+            } else {
+              toAppend.push(row.newRow);
+              rows.push(row.newRow);
             }
           }
-
-          if (foundIdx !== -1) {
-            const sheetRowNum = foundIdx + 2;
-            Sheets.Spreadsheets.Values.update(
-              { values: [newRow] },
-              ssId,
-              qUsers + '!A' + sheetRowNum + ':E' + sheetRowNum,
-              { valueInputOption: 'RAW' }
-            );
-            rows[foundIdx] = newRow;
-          } else {
+          if (toAppend.length) {
             Sheets.Spreadsheets.Values.append(
-              { values: [newRow] },
+              { values: toAppend },
               ssId,
               qUsers + '!A1:E1',
               { valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS' }
             );
-            rows.push(newRow);
           }
 
           const updatedUsers = parseUsersGrid_(rows);
@@ -693,18 +720,20 @@ const AuthModule = (() => {
       const sheet = ss.getSheetByName(APP_CONFIG.SYS_SHEETS.USERS);
       const lastRow = sheet.getLastRow();
 
+      const emailToRow = {};
       if (lastRow >= 2) {
         const emails = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
         for (let i = 0; i < emails.length; i++) {
-          if ((emails[i][0] || '').trim().toLowerCase() === email) {
-            sheet.getRange(i + 2, 1, 1, 5).setValues([newRow]);
-            const updated = readUsersFromSheet(ss);
-            syncUsersToMetaCache_(updated);
-            return updated;
-          }
+          const existingEmail = (emails[i][0] || '').trim().toLowerCase();
+          if (existingEmail) emailToRow[existingEmail] = i + 2;
         }
       }
-      sheet.appendRow(newRow);
+      for (let p = 0; p < prepared.length; p++) {
+        const row = prepared[p];
+        const sheetRow = emailToRow[row.email];
+        if (sheetRow) sheet.getRange(sheetRow, 1, 1, 5).setValues([row.newRow]);
+        else sheet.appendRow(row.newRow);
+      }
       const updated = readUsersFromSheet(ss);
       syncUsersToMetaCache_(updated);
       return updated;
@@ -803,6 +832,7 @@ const AuthModule = (() => {
     requireEffectiveAdmin,
     listAllUsers,
     upsertUser,
+    upsertUsers,
     deleteUser
   };
 })();
@@ -2927,6 +2957,10 @@ function apiAdminUsersAction(userPayload) {
     if (action === 'UPSERT') {
       users = AuthModule.upsertUser(auth.effectiveUser, userPayload.userRecord || {});
       message = 'User permissions saved.';
+    } else if (action === 'UPSERT_MANY') {
+      const records = (userPayload && userPayload.userRecords) || [];
+      users = AuthModule.upsertUsers(auth.effectiveUser, records);
+      message = records.length + ' user permission' + (records.length === 1 ? '' : 's') + ' saved.';
     } else if (action === 'DELETE') {
       users = AuthModule.deleteUser(auth.effectiveUser, userPayload.email);
       message = 'User removed.';
