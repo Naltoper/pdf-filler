@@ -290,11 +290,15 @@
     .review-rail { background: #fff; }
     .review-pages { background: #dfe6ec; padding: 16px; }
     .rail-head { margin: 0; padding: 12px 14px 8px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-    .rail-current { display: grid; gap: 10px; margin: 0 10px 8px; padding: 12px; background: #e5f6fc; border-radius: 12px; }
+    .rail-current { display: grid; gap: 6px; margin: 0 10px 8px; padding: 12px; background: #e5f6fc; border-radius: 12px; }
+    .rail-current-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
+    .rail-current-head p { margin: 0; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
     .rail-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 14px; }
-    .rail-row p { margin: 0; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
-    .rail-row .meta { color: var(--muted); font-size: 11px; }
-    .rail-upcoming { color: var(--muted); }
+    .rail-row p, .rail-current .meta { margin: 0; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+    .rail-row .meta, .rail-current .meta { color: var(--muted); font-size: 11px; }
+    .rail-upcoming { color: var(--muted); cursor: pointer; }
+    .rail-upcoming:hover, .rail-row.is-looking { background: #e5f6fc; }
+    .rail-done { cursor: pointer; }
     .rail-row.is-refused p:first-child { color: var(--bad); text-decoration: line-through; }
     .rail-empty { margin: 0; padding: 8px 14px 14px; color: var(--muted); font-size: 13px; }
     .marks { display: flex; gap: 8px; }
@@ -316,6 +320,8 @@
       position: absolute; box-sizing: border-box; pointer-events: none;
       border: 3px solid transparent; border-radius: 3px;
     }
+    .zone-layer.is-accepted { border-color: var(--ok); background: rgba(12, 107, 69, 0.28); }
+    .zone-layer.is-refused { border-color: var(--bad); background: rgba(155, 35, 48, 0.28); }
     .zone-layer.is-current { border-color: var(--sky); box-shadow: 0 0 0 6px rgba(0, 169, 224, 0.35); }
     @media (max-width: 900px) {
       .workspace, .review-body, #fill-step .workspace { grid-template-columns: 1fr; }
@@ -1273,7 +1279,7 @@ ___RUN___
       return button;
     }
     var btnValid = actionButton("Download validated PDF");
-    var btnReview = actionButton("Download review PDF");
+    var btnReview = actionButton("Download decision review");
     var btnFull = actionButton("Download full fill");
     actions.appendChild(btnValid);
     actions.appendChild(btnReview);
@@ -1294,13 +1300,18 @@ ___RUN___
     root.appendChild(stage);
 
     var shownZone = null;
+    var workIndex = 0;
+    var lookId = null;
     function decisionOf(zone) { return decisions[zone] || "pending"; }
     function pendingItems() {
       return items.filter(function (item) { return decisionOf(item.zone) === "pending"; });
     }
     function currentItem() {
       var pending = pendingItems();
-      return pending.length ? pending[0] : null;
+      if (!pending.length) return null;
+      if (workIndex >= pending.length) workIndex = pending.length - 1;
+      if (workIndex < 0) workIndex = 0;
+      return pending[workIndex];
     }
     function itemText(item) {
       var text = document.createElement("div");
@@ -1327,7 +1338,10 @@ ___RUN___
         button.type = "button";
         button.textContent = spec[1];
         button.setAttribute("aria-label", spec[2] + " " + zone);
-        button.onclick = function () { setDecision(zone, spec[0]); };
+        button.onclick = function (event) {
+          event.stopPropagation();
+          setDecision(zone, spec[0]);
+        };
         box.appendChild(button);
       });
       return box;
@@ -1354,18 +1368,34 @@ ___RUN___
         empty.textContent = items.length ? "Every written answer has been reviewed." : "No zone was written.";
         rail.appendChild(empty);
       } else {
-        var current = document.createElement("div");
-        current.className = "rail-current";
-        current.setAttribute("data-zone", pending[0].zone);
-        current.appendChild(itemText(pending[0]));
-        current.appendChild(choiceButtons(pending[0].zone));
-        rail.appendChild(current);
-        for (i = 1; i < pending.length; i++) {
-          var next = document.createElement("div");
-          next.className = "rail-row rail-upcoming";
-          next.appendChild(itemText(pending[i]));
-          rail.appendChild(next);
-        }
+        if (workIndex >= pending.length) workIndex = pending.length - 1;
+        pending.forEach(function (item, index) {
+          var working = index === workIndex;
+          var row = document.createElement("div");
+          row.className = working ? "rail-current" : "rail-row rail-upcoming";
+          row.setAttribute("data-zone", item.zone);
+          row.onclick = function () { selectWork(index); };
+          if (working) {
+            var head = document.createElement("div");
+            head.className = "rail-current-head";
+            var value = document.createElement("p");
+            value.textContent = item.kind === "check" ? "Checked box" : item.text;
+            head.appendChild(value);
+            head.appendChild(choiceButtons(item.zone));
+            row.appendChild(head);
+            var meta = document.createElement("p");
+            meta.className = "meta";
+            var bits = [];
+            if (item.ref) bits.push(item.ref);
+            if (item.label) bits.push(item.label);
+            bits.push(item.zone);
+            if (item.role && item.role !== "value") bits.push(item.role);
+            if (item.flag) bits.push("to check");
+            meta.textContent = bits.join(" · ");
+            row.appendChild(meta);
+          } else row.appendChild(itemText(item));
+          rail.appendChild(row);
+        });
       }
       var doneTitle = document.createElement("h3");
       doneTitle.className = "rail-head";
@@ -1379,23 +1409,44 @@ ___RUN___
       }
       done.forEach(function (item) {
         var row = document.createElement("div");
-        row.className = "rail-row is-" + decisionOf(item.zone);
+        row.className = "rail-row rail-done is-" + decisionOf(item.zone) + (lookId === item.zone ? " is-looking" : "");
         row.appendChild(itemText(item));
+        row.onclick = function () { showZone(item.zone); };
         var undo = document.createElement("button");
         undo.type = "button";
         undo.className = "undo";
         undo.textContent = decisionOf(item.zone) === "accepted" ? "✓ Undo" : "✕ Undo";
-        undo.onclick = function () { clearDecision(item.zone); };
+        undo.onclick = function (event) {
+          event.stopPropagation();
+          clearDecision(item.zone);
+        };
         row.appendChild(undo);
         rail.appendChild(row);
       });
     }
+    function selectWork(index) {
+      workIndex = index;
+      lookId = null;
+      shownZone = null;
+      paintRail();
+      paintHighlight();
+    }
+    function showZone(zone) {
+      lookId = zone;
+      shownZone = null;
+      paintRail();
+      paintHighlight();
+    }
     function paintHighlight() {
       var current = currentItem();
-      var zone = current ? current.zone : "";
+      var zone = lookId || (current ? current.zone : "");
       var layers = root.querySelectorAll(".zone-layer");
       for (var i = 0; i < layers.length; i++) {
-        layers[i].classList.toggle("is-current", layers[i].getAttribute("data-zone") === zone);
+        var id = layers[i].getAttribute("data-zone");
+        var decision = decisionOf(id);
+        layers[i].classList.toggle("is-current", id === zone);
+        layers[i].classList.toggle("is-accepted", decision === "accepted");
+        layers[i].classList.toggle("is-refused", decision === "refused");
       }
       var layer = zone ? root.querySelector('.zone-layer[data-zone="' + zone + '"]') : null;
       if (!layer || zone === shownZone) return;
@@ -1405,13 +1456,23 @@ ___RUN___
     function setDecision(zone, next) {
       decisions[zone] = next;
       saveDecisions(mapId, decisions);
+      lookId = null;
+      shownZone = null;
+      var pending = pendingItems();
+      if (workIndex >= pending.length) workIndex = Math.max(0, pending.length - 1);
       paintRail();
       paintHighlight();
     }
     function clearDecision(zone) {
       delete decisions[zone];
       saveDecisions(mapId, decisions);
+      lookId = null;
       shownZone = null;
+      var pending = pendingItems();
+      workIndex = 0;
+      for (var i = 0; i < pending.length; i++) {
+        if (pending[i].zone === zone) { workIndex = i; break; }
+      }
       paintRail();
       paintHighlight();
     }
@@ -1419,7 +1480,7 @@ ___RUN___
       status.textContent = "Building the PDF…";
       btnValid.disabled = true;
       btnReview.disabled = true;
-      Run.run(session.blank.slice(0), session.zmap, session.answers, PDFLib, {decisions: decisions}).then(function (res) {
+      Run.run(session.blank.slice(0), session.zmap, session.answers, PDFLib, {decisions: decisions, decisionReview: field === "review"}).then(function (res) {
         if (res.errors && res.errors.length) {
           status.textContent = res.errors[0];
           return;
@@ -1434,7 +1495,7 @@ ___RUN___
       });
     }
     btnValid.onclick = function () { downloadBuilt("filled", session.stem + "-validated.pdf"); };
-    btnReview.onclick = function () { downloadBuilt("review", session.stem + "-review.pdf"); };
+    btnReview.onclick = function () { downloadBuilt("review", session.stem + "-decision-review.pdf"); };
     btnFull.onclick = function () { saveBlob(session.filled, session.stem + "-filled.pdf", "application/pdf"); };
     paintRail();
     if (root.scrollIntoView) root.scrollIntoView({block: "start", behavior: "smooth"});

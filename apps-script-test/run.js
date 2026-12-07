@@ -864,10 +864,13 @@ const Run = (function () {
     var zones = {};
     zmap.zones.forEach(function (z) { zones[z.id] = z; });
     var writeOps = plan.ops.filter(function (op) { return decisions[op.zone] !== "refused"; });
-    var filled = await fillPdf(pdfBytes, writeOps, zones, PDFLib, opts.fonts);
+    var reviewCopy = opts.decisionReview ? pdfBytes.slice(0) : null;
+    var filled = await fillPdf(pdfBytes.slice(0), writeOps, zones, PDFLib, opts.fonts);
     var filledBytes = await filled.doc.save();
-    var reviewDoc = await PDFLib.PDFDocument.load(filledBytes);
-    reviewOn(reviewDoc, plan, zmap, filled.results, PDFLib, decisions);
+    var reviewBase = filled;
+    if (reviewCopy) reviewBase = await fillPdf(reviewCopy, plan.ops, zones, PDFLib, opts.fonts);
+    var reviewDoc = await PDFLib.PDFDocument.load(await reviewBase.doc.save());
+    reviewOn(reviewDoc, plan, zmap, reviewBase.results, PDFLib, decisions);
     var reviewBytes = await reviewDoc.save();
     return {
       errors: [], warnings: checked.warnings, plan: plan, results: filled.results,
