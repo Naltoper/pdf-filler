@@ -17,7 +17,9 @@ const Run = (function () {
   var STYLE = {
     ok: {title: "OK", popup: [0.08, 0.28, 0.58], fill: [0.88, 0.93, 1.0], border: 1.0},
     check: {title: "À vérifier", popup: [0.55, 0.32, 0.04], fill: [1.0, 0.95, 0.82], border: 1.2},
-    error: {title: "À traiter", popup: [0.58, 0.10, 0.08], fill: [1.0, 0.90, 0.90], border: 1.4}
+    error: {title: "À traiter", popup: [0.58, 0.10, 0.08], fill: [1.0, 0.90, 0.90], border: 1.4},
+    accepted: {title: "Accepté", popup: [0.05, 0.35, 0.22], fill: [0.86, 0.95, 0.90], border: 1.2},
+    refused: {title: "Refusé", popup: [0.58, 0.10, 0.08], fill: [1.0, 0.90, 0.90], border: 1.4}
   };
 
   function pyRepr(s) {
@@ -758,7 +760,32 @@ const Run = (function () {
     if (ids.length) throw new Error("plan.json référence des zones absentes de la carte actuelle : " + ids.slice(0, 12).join(", "));
   }
 
-  function reviewOn(doc, plan, zmap, fillResults, PDFLib) {
+  function reviewItems(plan, zmap, fillResults) {
+    var failed = {};
+    (fillResults || []).forEach(function (r) {
+      if (r.ok === false) failed[r.op.zone] = 1;
+    });
+    var answers = {};
+    (plan.answers || []).forEach(function (a) { answers[a.index] = a; });
+    var zones = {};
+    (zmap.zones || []).forEach(function (z) { zones[z.id] = z; });
+    var items = [];
+    (plan.ops || []).forEach(function (op) {
+      if (failed[op.zone]) return;
+      var z = zones[op.zone];
+      if (!z || !z.page) return;
+      var ans = answers[op.answer] || {};
+      items.push({
+        zone: op.zone, page: z.page, rect: zoneRect(z),
+        ref: ans.ref || "", label: ans.label || "", role: op.role || "value",
+        kind: op.op, text: op.op === "check" ? "" : (op.text || ""),
+        flag: !!op.flag, answer: op.answer
+      });
+    });
+    return items;
+  }
+
+  function reviewOn(doc, plan, zmap, fillResults, PDFLib, decisions) {
     checkPlanZones(plan, zmap);
     var zones = {};
     zmap.zones.forEach(function (z) { zones[z.id] = z; });
@@ -783,9 +810,17 @@ const Run = (function () {
         var over = !!overflow[ans.index + ":" + op.zone];
         var fail = failed[ans.index + ":" + op.zone];
         var toCheck = op.flag || over || fail;
+        var decision = decisions && decisions[op.zone];
         var lines = [head, "Zone " + op.zone, "Confiance  " + (ans.confidence || "—")];
         var kind;
-        if (toCheck) {
+        if (decision === "accepted") {
+          lines.push("Statut  accepté");
+          kind = "accepted";
+        } else if (decision === "refused") {
+          lines.push("Statut  refusé");
+          lines.push("Absente du PDF validé.");
+          kind = "refused";
+        } else if (toCheck) {
           lines.push("Statut  à vérifier");
           if (ans.note) lines.push("Note  " + ans.note);
           (ans.messages || []).forEach(function (m) { if (m) lines.push("• " + m); });
@@ -825,14 +860,20 @@ const Run = (function () {
       return {errors: checked.errors, warnings: checked.warnings, feedback: formatForGem(checked.errors)};
     }
     var plan = buildPlan(zmap, data, checked.fit);
+    var decisions = opts.decisions || {};
     var zones = {};
     zmap.zones.forEach(function (z) { zones[z.id] = z; });
-    var filled = await fillPdf(pdfBytes, plan.ops, zones, PDFLib, opts.fonts);
+    var writeOps = plan.ops.filter(function (op) { return decisions[op.zone] !== "refused"; });
+    var filled = await fillPdf(pdfBytes, writeOps, zones, PDFLib, opts.fonts);
     var filledBytes = await filled.doc.save();
     var reviewDoc = await PDFLib.PDFDocument.load(filledBytes);
-    reviewOn(reviewDoc, plan, zmap, filled.results, PDFLib);
+    reviewOn(reviewDoc, plan, zmap, filled.results, PDFLib, decisions);
     var reviewBytes = await reviewDoc.save();
-    return {errors: [], warnings: checked.warnings, plan: plan, results: filled.results, filled: filledBytes, review: reviewBytes};
+    return {
+      errors: [], warnings: checked.warnings, plan: plan, results: filled.results,
+      items: reviewItems(plan, zmap, filled.results),
+      filled: filledBytes, review: reviewBytes
+    };
   }
 
   return {norm: norm, similarity: similarity, validateAnswers: validateAnswers, buildPlan: buildPlan, run: run, formatForGem: formatForGem};

@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- Fichier Apps Script « Index ». Coller ce fichier en entier à la place de Index.html, puis Déployer → Nouvelle version. Code.gs ne change pas. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -271,11 +272,54 @@
       line-height: 1.45;
       color: var(--ink);
     }
-    .sheet { background: #fff; margin: 0 auto 12px; box-shadow: 0 1px 3px rgba(0, 32, 91, 0.18); width: fit-content; }
+    .sheet { position: relative; background: #fff; margin: 0 auto 12px; box-shadow: 0 1px 3px rgba(0, 32, 91, 0.18); width: fit-content; }
     .sheet canvas { display: block; }
     .sheet-cap { padding: 4px 8px 6px; color: var(--muted); font-size: 11px; letter-spacing: 0.04em; }
+    #fill-step .workspace { grid-template-columns: minmax(0, 760px); }
+    #review-step[hidden] { display: none; }
+    .review-stage { display: grid; gap: 12px; }
+    .review-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .review-bar p { margin: 0; color: var(--navy); font-size: 14px; font-weight: 600; }
+    .review-body { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
+    .review-rail, .review-pages {
+      max-height: calc(100vh - 150px);
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+    .review-rail { background: #fff; }
+    .review-pages { background: #dfe6ec; padding: 16px; }
+    .rail-head { margin: 0; padding: 12px 14px 8px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+    .rail-current { display: grid; gap: 10px; margin: 0 10px 8px; padding: 12px; background: #e5f6fc; border-radius: 12px; }
+    .rail-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 14px; }
+    .rail-row p { margin: 0; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+    .rail-row .meta { color: var(--muted); font-size: 11px; }
+    .rail-upcoming { color: var(--muted); }
+    .rail-row.is-refused p:first-child { color: var(--bad); text-decoration: line-through; }
+    .rail-empty { margin: 0; padding: 8px 14px 14px; color: var(--muted); font-size: 13px; }
+    .marks { display: flex; gap: 8px; }
+    .marks button, .marks button:hover {
+      width: 40px; height: 40px; margin: 0; padding: 0;
+      border-radius: 999px; border: 1px solid var(--line);
+      background: #fff; color: var(--muted);
+      font-size: 20px; font-weight: 700; letter-spacing: 0; line-height: 1;
+    }
+    .marks button.on-yes, .marks button.on-yes:hover { background: var(--ok); color: #fff; border-color: var(--ok); }
+    .marks button.on-no, .marks button.on-no:hover { background: var(--bad); color: #fff; border-color: var(--bad); }
+    .undo, .undo:hover {
+      margin: 0; padding: 6px 10px;
+      background: #fff; color: var(--navy);
+      border: 1px solid var(--line); border-radius: 999px;
+      font-size: 11px; letter-spacing: 0.04em;
+    }
+    .zone-layer {
+      position: absolute; box-sizing: border-box; pointer-events: none;
+      border: 3px solid transparent; border-radius: 3px;
+    }
+    .zone-layer.is-current { border-color: var(--sky); box-shadow: 0 0 0 6px rgba(0, 169, 224, 0.35); }
     @media (max-width: 900px) {
-      .workspace { grid-template-columns: 1fr; }
+      .workspace, .review-body, #fill-step .workspace { grid-template-columns: 1fr; }
+      .review-rail { max-height: 240px; }
       .head, .head-side { flex-direction: column; align-items: flex-start; }
       .head p { text-align: left; }
       h1 { font-size: 24px; }
@@ -330,12 +374,12 @@
     </div>
   </section>
 
-  <section class="step">
+  <section class="step" id="fill-step">
     <div class="step-title"><span class="step-no">03</span><h2>Fill the form</h2></div>
-    <p class="lead">The blank PDF and zones.json come from step 1. Paste the gem reply below. A JSON file still works if you already have one.</p>
+    <p class="lead">The blank PDF and zones.json come from step 1. Paste the gem reply below. A JSON file still works if you already have one. The review opens underneath, one written answer at a time.</p>
     <div class="workspace">
     <div id="fill-previews" class="previews">
-      <p class="empty-preview">Previews of the filled PDF and the review will appear here.</p>
+      <p class="empty-preview">A correction file will appear here if the answers cannot be written.</p>
     </div>
     <div class="box work">
       <label class="paste-label" for="answers-paste">Paste the gem reply</label>
@@ -353,13 +397,16 @@
       </ul>
       <div id="fill-status" class="status">Waiting for the PDF libraries…</div>
       <div class="legend">
-        <div><span class="swatch" style="background:#d6e6f5"></span> written OK</div>
+        <div><span class="swatch" style="background:#d6e6f5"></span> still to review</div>
         <div><span class="swatch" style="background:#f3e2b8"></span> to check</div>
-        <div><span class="swatch" style="background:#f3c9c9"></span> to handle</div>
+        <div><span class="swatch" style="background:#b7e4cf"></span> accepted</div>
+        <div><span class="swatch" style="background:#f3c9c9"></span> refused</div>
       </div>
     </div>
     </div>
   </section>
+
+  <section class="step" id="review-step" hidden></section>
 </main>
 <script>
 window.onerror = function (message) {
@@ -496,6 +543,26 @@ function restoreCache() {
         window.renderPreviews("fill-previews", [
           {name: all.feedback.name, kind: "text", bytes: textOf(all.feedback), type: "text/plain;charset=utf-8"}
         ], String(all.feedback.name).replace(/\.txt$/i, "") + ".zip");
+      } else if (all.filledPdf && all.reviewItems && all.blankPdf && all.zonesJson && all.answers && typeof window.mountReview === "function") {
+        try {
+          window.mountReview({
+            blank: new Uint8Array(all.blankPdf.bytes),
+            filled: new Uint8Array(all.filledPdf.bytes),
+            review: all.reviewPdf ? new Uint8Array(all.reviewPdf.bytes) : new Uint8Array(),
+            zmap: JSON.parse(textOf(all.zonesJson)),
+            answers: JSON.parse(textOf(all.answers)),
+            items: JSON.parse(textOf(all.reviewItems)),
+            stem: String(all.filledPdf.name).replace(/-filled\.pdf$/i, "")
+          });
+        } catch (err) {
+          if (all.reviewPdf) {
+            var stemRestore = String(all.filledPdf.name).replace(/-filled\.pdf$/i, "");
+            window.renderPreviews("fill-previews", [
+              {name: all.filledPdf.name, kind: "pdf", bytes: new Uint8Array(all.filledPdf.bytes), type: "application/pdf"},
+              {name: all.reviewPdf.name, kind: "pdf", bytes: new Uint8Array(all.reviewPdf.bytes), type: "application/pdf"}
+            ], stemRestore + "-filled.zip");
+          }
+        }
       } else if (all.filledPdf && all.reviewPdf) {
         var stem = String(all.filledPdf.name).replace(/-filled\.pdf$/i, "");
         window.renderPreviews("fill-previews", [
@@ -517,7 +584,11 @@ function clearPage() {
   setAnswersBox("");
   document.getElementById("filename").textContent = "Drop the blank PDF";
   document.getElementById("prepare-previews").innerHTML = "<p class=\"empty-preview\">Previews of zones.pdf and zones.txt will appear here.</p>";
-  document.getElementById("fill-previews").innerHTML = "<p class=\"empty-preview\">Previews of the filled PDF and the review will appear here.</p>";
+  var fillPreviews = document.getElementById("fill-previews");
+  fillPreviews.hidden = false;
+  fillPreviews.innerHTML = "<p class=\"empty-preview\">A correction file will appear here if the answers cannot be written.</p>";
+  var reviewStep = document.getElementById("review-step");
+  if (reviewStep) { reviewStep.hidden = true; reviewStep.innerHTML = ""; }
   var fileInput = document.getElementById("file");
   var fillInput = document.getElementById("fill-files");
   if (fileInput) fileInput.value = "";
@@ -905,8 +976,12 @@ ___RUN___
     status.textContent = "Detecting zones…";
     window.__fillAnswers = null;
     if (typeof setAnswersBox === "function") setAnswersBox("");
-    ["answers", "filledPdf", "reviewPdf", "feedback"].forEach(cacheDel);
-    document.getElementById("fill-previews").innerHTML = "<p class=\"empty-preview\">Previews of the filled PDF and the review will appear here.</p>";
+    ["answers", "filledPdf", "reviewPdf", "feedback", "reviewItems"].forEach(cacheDel);
+    var fillPreviews = document.getElementById("fill-previews");
+    fillPreviews.hidden = false;
+    fillPreviews.innerHTML = "<p class=\"empty-preview\">A correction file will appear here if the answers cannot be written.</p>";
+    var reviewStep = document.getElementById("review-step");
+    if (reviewStep) { reviewStep.hidden = true; reviewStep.innerHTML = ""; }
     if (typeof window.paintFillSlots === "function") window.paintFillSlots();
     var stem = file.name.replace(/\.pdf$/i, "");
     file.arrayBuffer().then(function (buffer) {
@@ -1103,6 +1178,272 @@ ___RUN___
     });
   };
 
+  function loadDecisions(mapId) {
+    try {
+      var raw = localStorage.getItem("pdffill-decisions:" + mapId);
+      var parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch (err) { return {}; }
+  }
+  function saveDecisions(mapId, decisions) {
+    try { localStorage.setItem("pdffill-decisions:" + mapId, JSON.stringify(decisions)); }
+    catch (err) {}
+  }
+  function drawReviewPage(doc, n, view, pageItems) {
+    return doc.getPage(n).then(function (page) {
+      var wrap = document.createElement("div");
+      wrap.className = "sheet";
+      var canvas = document.createElement("canvas");
+      var cap = document.createElement("div");
+      cap.className = "sheet-cap";
+      cap.textContent = "Page " + n + " / " + doc.numPages;
+      wrap.appendChild(canvas);
+      view.appendChild(wrap);
+      var width = Math.max((view.clientWidth || view.parentElement.clientWidth || 280) - 32, 280);
+      var base = page.getViewport({scale: 1});
+      var ratio = window.devicePixelRatio || 1;
+      var viewport = page.getViewport({scale: (width / base.width) * ratio});
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      canvas.style.width = Math.floor(width) + "px";
+      canvas.style.height = Math.floor(width * base.height / base.width) + "px";
+      var scale = width / base.width;
+      pageItems.forEach(function (item) {
+        var r = item.rect;
+        var layer = document.createElement("div");
+        layer.className = "zone-layer";
+        layer.setAttribute("data-zone", item.zone);
+        layer.style.left = (r[0] * scale) + "px";
+        layer.style.top = (r[1] * scale) + "px";
+        layer.style.width = Math.max((r[2] - r[0]) * scale, 8) + "px";
+        layer.style.height = Math.max((r[3] - r[1]) * scale, 8) + "px";
+        wrap.appendChild(layer);
+      });
+      wrap.appendChild(cap);
+      return page.render({canvasContext: canvas.getContext("2d"), viewport: viewport}).promise;
+    });
+  }
+  function renderReviewPages(view, bytes, items) {
+    var data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    return pdfjsLib.getDocument({
+      data: data.slice(0),
+      standardFontDataUrl: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/",
+      disableFontFace: false,
+      verbosity: 0
+    }).promise.then(function (doc) {
+      view.textContent = "";
+      var byPage = {};
+      items.forEach(function (item) {
+        if (!byPage[item.page]) byPage[item.page] = [];
+        byPage[item.page].push(item);
+      });
+      var chain = Promise.resolve();
+      for (var n = 1; n <= doc.numPages; n++) {
+        chain = chain.then(drawReviewPage.bind(null, doc, n, view, byPage[n] || []));
+      }
+      return chain.then(function () { doc.destroy(); });
+    });
+  }
+  window.mountReview = function (session) {
+    var root = document.getElementById("review-step");
+    var fillPreview = document.getElementById("fill-previews");
+    if (!root || !session) return;
+    if (fillPreview) fillPreview.hidden = true;
+    root.hidden = false;
+    var items = session.items || [];
+    var mapId = (session.zmap && session.zmap.map_id) || "nomap";
+    var known = {};
+    items.forEach(function (item) { known[item.zone] = 1; });
+    var decisions = loadDecisions(mapId);
+    Object.keys(decisions).forEach(function (zone) {
+      if (!known[zone] || (decisions[zone] !== "accepted" && decisions[zone] !== "refused")) delete decisions[zone];
+    });
+    root.innerHTML = "";
+    var stage = document.createElement("div");
+    stage.className = "review-stage";
+    var bar = document.createElement("div");
+    bar.className = "review-bar";
+    var count = document.createElement("p");
+    var actions = document.createElement("div");
+    actions.className = "preview-actions";
+    function actionButton(label) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      return button;
+    }
+    var btnValid = actionButton("Download validated PDF");
+    var btnReview = actionButton("Download review PDF");
+    var btnFull = actionButton("Download full fill");
+    actions.appendChild(btnValid);
+    actions.appendChild(btnReview);
+    actions.appendChild(btnFull);
+    bar.appendChild(count);
+    bar.appendChild(actions);
+    var body = document.createElement("div");
+    body.className = "review-body";
+    var rail = document.createElement("aside");
+    rail.className = "review-rail";
+    var pages = document.createElement("div");
+    pages.className = "review-pages";
+    pages.textContent = items.length ? "Drawing the form…" : "Nothing was written.";
+    body.appendChild(rail);
+    body.appendChild(pages);
+    stage.appendChild(bar);
+    stage.appendChild(body);
+    root.appendChild(stage);
+
+    var shownZone = null;
+    function decisionOf(zone) { return decisions[zone] || "pending"; }
+    function pendingItems() {
+      return items.filter(function (item) { return decisionOf(item.zone) === "pending"; });
+    }
+    function currentItem() {
+      var pending = pendingItems();
+      return pending.length ? pending[0] : null;
+    }
+    function itemText(item) {
+      var text = document.createElement("div");
+      var main = document.createElement("p");
+      main.textContent = item.kind === "check" ? "Checked box" : item.text;
+      var meta = document.createElement("p");
+      meta.className = "meta";
+      var bits = [];
+      if (item.ref) bits.push(item.ref);
+      if (item.label) bits.push(item.label);
+      bits.push(item.zone);
+      if (item.role && item.role !== "value") bits.push(item.role);
+      if (item.flag) bits.push("to check");
+      meta.textContent = bits.join(" · ");
+      text.appendChild(main);
+      text.appendChild(meta);
+      return text;
+    }
+    function choiceButtons(zone) {
+      var box = document.createElement("div");
+      box.className = "marks";
+      [["accepted", "✓", "Accept"], ["refused", "✕", "Refuse"]].forEach(function (spec) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.textContent = spec[1];
+        button.setAttribute("aria-label", spec[2] + " " + zone);
+        button.onclick = function () { setDecision(zone, spec[0]); };
+        box.appendChild(button);
+      });
+      return box;
+    }
+    function paintRail() {
+      var pending = pendingItems();
+      var done = items.filter(function (item) { return decisionOf(item.zone) !== "pending"; });
+      var accepted = 0, refused = 0, i;
+      for (i = 0; i < done.length; i++) {
+        if (decisionOf(done[i].zone) === "accepted") accepted += 1;
+        else refused += 1;
+      }
+      count.textContent = items.length
+        ? pending.length + " to review · " + accepted + " accepted · " + refused + " refused"
+        : "No written answer to review.";
+      rail.innerHTML = "";
+      var queueTitle = document.createElement("h3");
+      queueTitle.className = "rail-head";
+      queueTitle.textContent = "To review";
+      rail.appendChild(queueTitle);
+      if (!pending.length) {
+        var empty = document.createElement("p");
+        empty.className = "rail-empty";
+        empty.textContent = items.length ? "Every written answer has been reviewed." : "No zone was written.";
+        rail.appendChild(empty);
+      } else {
+        var current = document.createElement("div");
+        current.className = "rail-current";
+        current.setAttribute("data-zone", pending[0].zone);
+        current.appendChild(itemText(pending[0]));
+        current.appendChild(choiceButtons(pending[0].zone));
+        rail.appendChild(current);
+        for (i = 1; i < pending.length; i++) {
+          var next = document.createElement("div");
+          next.className = "rail-row rail-upcoming";
+          next.appendChild(itemText(pending[i]));
+          rail.appendChild(next);
+        }
+      }
+      var doneTitle = document.createElement("h3");
+      doneTitle.className = "rail-head";
+      doneTitle.textContent = "Done";
+      rail.appendChild(doneTitle);
+      if (!done.length) {
+        var none = document.createElement("p");
+        none.className = "rail-empty";
+        none.textContent = "Nothing reviewed yet.";
+        rail.appendChild(none);
+      }
+      done.forEach(function (item) {
+        var row = document.createElement("div");
+        row.className = "rail-row is-" + decisionOf(item.zone);
+        row.appendChild(itemText(item));
+        var undo = document.createElement("button");
+        undo.type = "button";
+        undo.className = "undo";
+        undo.textContent = decisionOf(item.zone) === "accepted" ? "✓ Undo" : "✕ Undo";
+        undo.onclick = function () { clearDecision(item.zone); };
+        row.appendChild(undo);
+        rail.appendChild(row);
+      });
+    }
+    function paintHighlight() {
+      var current = currentItem();
+      var zone = current ? current.zone : "";
+      var layers = root.querySelectorAll(".zone-layer");
+      for (var i = 0; i < layers.length; i++) {
+        layers[i].classList.toggle("is-current", layers[i].getAttribute("data-zone") === zone);
+      }
+      var layer = zone ? root.querySelector('.zone-layer[data-zone="' + zone + '"]') : null;
+      if (!layer || zone === shownZone) return;
+      shownZone = zone;
+      if (layer.scrollIntoView) layer.scrollIntoView({block: "center", behavior: "smooth"});
+    }
+    function setDecision(zone, next) {
+      decisions[zone] = next;
+      saveDecisions(mapId, decisions);
+      paintRail();
+      paintHighlight();
+    }
+    function clearDecision(zone) {
+      delete decisions[zone];
+      saveDecisions(mapId, decisions);
+      shownZone = null;
+      paintRail();
+      paintHighlight();
+    }
+    function downloadBuilt(field, name) {
+      status.textContent = "Building the PDF…";
+      btnValid.disabled = true;
+      btnReview.disabled = true;
+      Run.run(session.blank.slice(0), session.zmap, session.answers, PDFLib, {decisions: decisions}).then(function (res) {
+        if (res.errors && res.errors.length) {
+          status.textContent = res.errors[0];
+          return;
+        }
+        saveBlob(res[field], name, "application/pdf");
+        status.textContent = "Downloaded " + name + ".";
+      }).catch(function (err) {
+        status.textContent = "Error: " + (err && err.message ? err.message : err);
+      }).then(function () {
+        btnValid.disabled = false;
+        btnReview.disabled = false;
+      });
+    }
+    btnValid.onclick = function () { downloadBuilt("filled", session.stem + "-validated.pdf"); };
+    btnReview.onclick = function () { downloadBuilt("review", session.stem + "-review.pdf"); };
+    btnFull.onclick = function () { saveBlob(session.filled, session.stem + "-filled.pdf", "application/pdf"); };
+    paintRail();
+    if (root.scrollIntoView) root.scrollIntoView({block: "start", behavior: "smooth"});
+    if (!items.length || typeof pdfjsLib === "undefined") return;
+    renderReviewPages(pages, session.filled, items).then(paintHighlight).catch(function (err) {
+      pages.textContent = "Preview failed: " + (err && err.message ? err.message : err);
+    });
+  };
+
   window.onFillClick = function () {
     if (window.__running) {
       status.textContent = "A run is already in progress…";
@@ -1125,17 +1466,31 @@ ___RUN___
       return;
     }
     window.__running = true;
+    previews.hidden = false;
     previews.innerHTML = "<p class=\"empty-preview\">Preparing previews…</p>";
+    var reviewStep = document.getElementById("review-step");
+    if (reviewStep) { reviewStep.hidden = true; reviewStep.innerHTML = ""; }
     status.textContent = "Reading the files…";
     var pdf = window.__fillPdf;
     var stem = pdf.name.replace(/\.pdf$/i, "");
     pdf.arrayBuffer().then(function (buffer) {
       status.textContent = "Filling…";
-      return Run.run(new Uint8Array(buffer), JSON.parse(window.__fillZones.text), JSON.parse(window.__fillAnswers.text), PDFLib, {jobName: stem});
-    }).then(function (res) {
+      var bytes = new Uint8Array(buffer);
+      var blank = bytes.slice(0);
+      var zmap = JSON.parse(window.__fillZones.text);
+      var answers = JSON.parse(window.__fillAnswers.text);
+      return Run.run(bytes, zmap, answers, PDFLib, {jobName: stem}).then(function (res) {
+        return {res: res, blank: blank, zmap: zmap, answers: answers};
+      });
+    }).then(function (packed) {
+      var res = packed.res;
       if (res.errors.length) {
+        previews.hidden = false;
+        var reviewStep = document.getElementById("review-step");
+        if (reviewStep) { reviewStep.hidden = true; reviewStep.innerHTML = ""; }
         cacheDel("filledPdf");
         cacheDel("reviewPdf");
+        cacheDel("reviewItems");
         cachePut("feedback", {name: stem + "-gem-feedback.txt", type: "text/plain", bytes: res.feedback});
         window.renderPreviews("fill-previews", [
           {name: stem + "-gem-feedback.txt", kind: "text", bytes: res.feedback, type: "text/plain;charset=utf-8"}
@@ -1146,10 +1501,11 @@ ___RUN___
       cacheDel("feedback");
       cachePut("filledPdf", {name: stem + "-filled.pdf", type: "application/pdf", bytes: bytesOf(res.filled)});
       cachePut("reviewPdf", {name: stem + "-review.pdf", type: "application/pdf", bytes: bytesOf(res.review)});
-      window.renderPreviews("fill-previews", [
-        {name: stem + "-filled.pdf", kind: "pdf", bytes: res.filled, type: "application/pdf"},
-        {name: stem + "-review.pdf", kind: "pdf", bytes: res.review, type: "application/pdf"}
-      ], stem + "-filled.zip");
+      cachePut("reviewItems", {name: "review-items.json", type: "application/json", bytes: JSON.stringify(res.items || [])});
+      window.mountReview({
+        blank: packed.blank, filled: res.filled, review: res.review,
+        zmap: packed.zmap, answers: packed.answers, items: res.items || [], stem: stem
+      });
       var placed = 0, empty = 0;
       res.plan.answers.forEach(function (a) {
         if (a.status === "placed" || a.status === "already_filled") placed += 1;
@@ -1158,7 +1514,8 @@ ___RUN___
       var failedWrites = (res.results || []).filter(function (r) { return r.ok === false; }).length;
       status.textContent = placed + " answers written, " + empty + " empty, " +
         res.plan.unused.length + " zones with no answer, " + res.warnings.length + " warning(s)" +
-        (failedWrites ? ", " + failedWrites + " not written" : "") + ".";
+        (failedWrites ? ", " + failedWrites + " not written" : "") +
+        ". Accept or refuse each written zone, then download the validated PDF.";
     }).catch(function (err) {
       status.textContent = "Error: " + (err && err.message ? err.message : err);
     }).then(function () {
