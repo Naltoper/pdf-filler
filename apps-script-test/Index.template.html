@@ -290,18 +290,52 @@
     .review-rail { background: #fff; }
     .review-pages { background: #dfe6ec; padding: 16px; }
     .rail-head { margin: 0; padding: 12px 14px 8px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-    .rail-current { display: grid; gap: 6px; margin: 0 10px 8px; padding: 12px; background: #e5f6fc; border-radius: 12px; }
+    .rail-current { display: grid; gap: 8px; margin: 0 10px 8px; padding: 12px; background: #e5f6fc; border-radius: 12px; }
     .rail-current-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
-    .rail-current-head p { margin: 0; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
-    .rail-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 14px; }
-    .rail-row p, .rail-current .meta, .rail-current .source { margin: 0; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
-    .rail-row .meta, .rail-current .meta { color: var(--muted); font-size: 11px; }
-    .rail-row .source, .rail-current .source {
-      margin-top: 2px;
+    .rail-current-head p { margin: 0; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; color: var(--ink); }
+    .rail-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 10px 14px; }
+    .rail-row > div { min-width: 0; }
+    .rail-row > div > p:first-child {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+    .rail-row .meta, .rail-current .meta {
+      margin: 0;
       color: var(--muted);
       font-size: 11px;
-      line-height: 1.4;
+      line-height: 1.45;
       overflow-wrap: anywhere;
+    }
+    .rail-row .source-block, .rail-current .source-block {
+      margin-top: 6px;
+      padding: 8px 10px;
+      border-left: 3px solid var(--sky);
+      border-radius: 0 8px 8px 0;
+      background: rgba(0, 32, 91, 0.045);
+    }
+    .rail-current .source-block { background: rgba(255, 255, 255, 0.72); }
+    .rail-row .source-caption, .rail-current .source-caption {
+      margin: 0 0 4px;
+      color: var(--navy);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      line-height: 1.2;
+    }
+    .rail-row .source-text, .rail-current .source-text {
+      margin: 0;
+      color: var(--ink);
+      font-size: 12px;
+      line-height: 1.55;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+    .rail-row .source-text.is-missing, .rail-current .source-text.is-missing {
+      color: var(--muted);
+      font-style: italic;
     }
     .rail-upcoming { color: var(--muted); cursor: pointer; }
     button.ghost {
@@ -1599,10 +1633,17 @@ ___RUN___
       var idx = typeof item.answer === "number" ? item.answer : -1;
       var src = idx >= 0 ? sourceTextForAnswer(idx) : "";
       if (!src) return null;
-      var line = document.createElement("p");
-      line.className = "source";
-      line.textContent = src;
-      return line;
+      var block = document.createElement("div");
+      block.className = "source-block";
+      var caption = document.createElement("p");
+      caption.className = "source-caption";
+      caption.textContent = "Source";
+      var body = document.createElement("p");
+      body.className = src === "Non trouvé dans la base." ? "source-text is-missing" : "source-text";
+      body.textContent = src;
+      block.appendChild(caption);
+      block.appendChild(body);
+      return block;
     }
     function itemText(item) {
       var text = document.createElement("div");
