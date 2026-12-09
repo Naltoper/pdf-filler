@@ -107,7 +107,7 @@
     h2 { margin: 0; font-size: 22px; font-weight: 500; }
     .lead { margin: 0 0 16px; color: var(--muted); line-height: 1.5; }
     .box { background: transparent; border: 0; padding: 0; }
-    .gem {
+    .skill {
       background: #f7fbfd;
       border: 1px solid var(--line);
       border-radius: 14px;
@@ -200,10 +200,10 @@
     .preview-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .preview-bar button, .filehead .dl { margin-top: 0; }
     .preview-actions button { padding: 8px 12px; font-size: 12px; }
-    .gem ol { margin: 0; padding-left: 1.2em; }
-    .gem li { margin: 0 0 8px; line-height: 1.45; }
-    .gem li:last-child { margin-bottom: 0; }
-    .gem p { margin: 12px 0 0; color: var(--muted); }
+    .skill ol { margin: 0; padding-left: 1.2em; }
+    .skill li { margin: 0 0 8px; line-height: 1.45; }
+    .skill li:last-child { margin-bottom: 0; }
+    .skill p { margin: 12px 0 0; color: var(--muted); }
     .empty-preview {
       margin: 0;
       padding: 28px 16px;
@@ -351,7 +351,57 @@
       border-color: var(--sky);
       background: #e5f6fc;
     }
-    #step3bis-toggle { margin-top: 16px; }
+    #step3bis-toggle.step3bis-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 16px;
+      padding: 12px 18px;
+      border-radius: 12px;
+      border: 1.5px solid rgba(0, 119, 168, 0.55);
+      background: linear-gradient(180deg, #f4fbfe 0%, #e5f6fc 100%);
+      color: var(--navy);
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      box-shadow: 0 1px 0 rgba(0, 32, 91, 0.06);
+    }
+    #step3bis-toggle.step3bis-toggle:hover:not(:disabled) {
+      background: linear-gradient(180deg, #eaf8fc 0%, #d7f0fa 100%);
+      border-color: var(--navy);
+    }
+    #step3bis-toggle.step3bis-toggle.on {
+      border-color: var(--sky);
+      background: #dff4fb;
+      box-shadow: inset 0 0 0 1px rgba(0, 169, 224, 0.25);
+    }
+    .step3bis-chevron {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      background: var(--navy);
+      color: #fff;
+      font-size: 11px;
+      line-height: 1;
+      transition: transform 0.15s ease;
+    }
+    .step3bis-chevron::before { content: "▸"; }
+    #step3bis-toggle.on .step3bis-chevron { transform: rotate(90deg); }
+    .step3bis-label { color: var(--navy); }
+    .step3bis-optional {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(0, 32, 91, 0.08);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
     .step3bis {
       margin-top: 14px;
       padding-top: 14px;
@@ -415,7 +465,7 @@
 <main>
   <section class="step">
     <div class="step-title"><span class="step-no">01</span><h2>Prepare the zones</h2></div>
-    <p class="lead">Drop the blank PDF. The page finds the zones and prepares zones.pdf and zones.txt for the gem.</p>
+    <p class="lead">Drop the blank PDF. The page finds the zones and prepares zones.pdf and zones.txt for @pdf-survey-answer.</p>
     <div class="workspace">
     <div id="prepare-previews" class="previews">
       <p class="empty-preview">Previews of zones.pdf and zones.txt will appear here.</p>
@@ -437,27 +487,27 @@
   </section>
 
   <section class="step">
-    <div class="step-title"><span class="step-no">02</span><h2>Ask the gem</h2></div>
-    <div class="box gem">
+    <div class="step-title"><span class="step-no">02</span><h2>Ask the skill</h2></div>
+    <div class="box skill">
       <ol>
         <li>Download zones.pdf and zones.txt from step 1.</li>
-        <li>Open the Gemini gem and give it these two files.</li>
-        <li>Copy the gem reply and paste it at step 3.</li>
+        <li>Open @pdf-survey-answer and give it these two files.</li>
+        <li>Copy the skill reply and paste it at step 3.</li>
       </ol>
-      <p>Optional: run the sources skill on that reply, then paste its JSON at Step 3 bis.</p>
+      <p>Optional: run @pdf-survey-sources on that answers JSON, then paste its reply at Step 3 bis.</p>
     </div>
   </section>
 
   <section class="step" id="fill-step">
     <div class="step-title"><span class="step-no">03</span><h2>Fill the form</h2></div>
-    <p class="lead">The blank PDF and zones.json come from step 1. Paste the gem reply below. A JSON file still works if you already have one. The review opens underneath, one written answer at a time.</p>
+    <p class="lead">The blank PDF and zones.json come from step 1. Paste the @pdf-survey-answer reply below. A JSON file still works if you already have one. The review opens underneath, one written answer at a time.</p>
     <div class="workspace">
     <div id="fill-previews" class="previews">
       <p class="empty-preview">A correction file will appear here if the answers cannot be written.</p>
     </div>
     <div class="box work">
-      <label class="paste-label" for="answers-paste">Paste the gem reply</label>
-      <textarea id="answers-paste" class="paste" spellcheck="false" placeholder="Paste the gem reply here. The code block is fine: the page reads the JSON inside it."></textarea>
+      <label class="paste-label" for="answers-paste">Paste the @pdf-survey-answer reply</label>
+      <textarea id="answers-paste" class="paste" spellcheck="false" placeholder="Paste the @pdf-survey-answer reply here. The code block is fine: the page reads the JSON inside it."></textarea>
       <p class="or">or drop a file</p>
       <div class="drop" id="fill-drop">
         <strong id="fill-title">Drop answers.json</strong>
@@ -470,11 +520,15 @@
         <li id="slot-answers" class="miss">answers.json · missing</li>
       </ul>
       <div id="fill-status" class="status">Waiting for the PDF libraries…</div>
-      <button id="step3bis-toggle" class="ghost" type="button" aria-expanded="false" aria-controls="step3bis">Step 3 bis (optional)</button>
+      <button id="step3bis-toggle" class="step3bis-toggle" type="button" aria-expanded="false" aria-controls="step3bis">
+        <span class="step3bis-chevron" aria-hidden="true"></span>
+        <span class="step3bis-label">Step 3 bis</span>
+        <span class="step3bis-optional">optional</span>
+      </button>
       <div id="step3bis" class="step3bis" hidden>
-        <p class="lead">Paste the sources skill reply. Each review card can then show why that answer was chosen. You can also drop a sources.json file with the other files above.</p>
-        <label class="paste-label" for="sources-paste">Paste the sources reply</label>
-        <textarea id="sources-paste" class="paste" spellcheck="false" placeholder="Paste the sources skill reply here. The code block is fine: the page reads the JSON inside it."></textarea>
+        <p class="lead">Paste the @pdf-survey-sources reply. Each review card can then show why that answer was chosen. You can also drop a sources.json file with the other files above.</p>
+        <label class="paste-label" for="sources-paste">Paste the @pdf-survey-sources reply</label>
+        <textarea id="sources-paste" class="paste" spellcheck="false" placeholder="Paste the @pdf-survey-sources reply here. The code block is fine: the page reads the JSON inside it."></textarea>
         <div id="sources-status" class="status sources-status">Optional. Paste after the answers if you have a sources reply.</div>
       </div>
       <div class="legend">
@@ -805,7 +859,7 @@ function clearPage() {
   updateFillHint();
   setStatus(window.__libsReady ? "Ready. Drop a PDF." : "Loading PDF libraries…");
   var fillStatus = document.getElementById("fill-status");
-  if (fillStatus) fillStatus.textContent = window.__libsReady ? "Ready. Paste the gem reply, or drop the PDF and zones.json." : "Waiting for the PDF libraries…";
+  if (fillStatus) fillStatus.textContent = window.__libsReady ? "Ready. Paste the @pdf-survey-answer reply, or drop the PDF and zones.json." : "Waiting for the PDF libraries…";
 }
 function onResetClick() {
   if (!window.confirm("Clear the files kept in this browser?")) return;
@@ -1138,9 +1192,9 @@ function bootLibs() {
       if (window.__fillPdf && window.__fillZones && window.__fillAnswers) {
         fillStatus.textContent = "Files restored. You can run Fill again.";
       } else if (window.__fillPdf && window.__fillZones) {
-        fillStatus.textContent = "Ready. Paste the gem reply.";
+        fillStatus.textContent = "Ready. Paste the @pdf-survey-answer reply.";
       } else {
-        fillStatus.textContent = "Ready. Paste the gem reply, or drop the PDF and zones.json.";
+        fillStatus.textContent = "Ready. Paste the @pdf-survey-answer reply, or drop the PDF and zones.json.";
       }
     }
     if (window.__startFill && typeof window.onFillClick === "function") window.onFillClick();
@@ -1213,7 +1267,7 @@ ___RUN___
       if (typeof window.paintFillSlots === "function") window.paintFillSlots();
       if (typeof updateFillHint === "function") updateFillHint();
       var fillStatus = document.getElementById("fill-status");
-      if (fillStatus) fillStatus.textContent = "Ready. Paste the gem reply.";
+      if (fillStatus) fillStatus.textContent = "Ready. Paste the @pdf-survey-answer reply.";
       cachePut("blankPdf", {name: file.name, type: "application/pdf", bytes: bytesOf(packed.buffer)});
       cachePut("zonesPdf", {name: stem + "-zones.pdf", type: "application/pdf", bytes: bytesOf(res.pdf)});
       cachePut("zonesTxt", {name: stem + "-zones.txt", type: "text/plain", bytes: res.txt});
@@ -1257,7 +1311,7 @@ ___RUN___
     var missing = [];
     if (!window.__fillPdf) missing.push("the PDF");
     if (!window.__fillZones) missing.push("zones.json");
-    if (!window.__fillAnswers) missing.push("the gem reply");
+    if (!window.__fillAnswers) missing.push("the @pdf-survey-answer reply");
     if (missing.length) {
       status.textContent = "Still missing " + missing.join(" and ") + ".";
       return;
@@ -1280,7 +1334,7 @@ ___RUN___
       window.__fillAnswers = null;
       cacheDel("answers");
       paintSlots();
-      status.textContent = window.__fillPdf && window.__fillZones ? "Ready. Paste the gem reply." : "Ready. Paste the gem reply, or drop the PDF and zones.json.";
+      status.textContent = window.__fillPdf && window.__fillZones ? "Ready. Paste the @pdf-survey-answer reply." : "Ready. Paste the @pdf-survey-answer reply, or drop the PDF and zones.json.";
       if (window.__fillSources && window.__fillSources.text) {
         try {
           var remapped = mapSourcesDoc(JSON.parse(extractJsonText(window.__fillSources.text)), null);
@@ -1297,12 +1351,12 @@ ___RUN___
     try { parsed = JSON.parse(body); }
     catch (err) {
       if ((body.charAt(0) === "{" && /}\s*$/.test(body)) || /```\s*$/.test(trimmed)) {
-        status.textContent = "This reply is not valid JSON. Copy the gem's code block and paste it again.";
+        status.textContent = "This reply is not valid JSON. Copy the @pdf-survey-answer code block and paste it again.";
       }
       return;
     }
     if (!parsed || !Array.isArray(parsed.answers)) {
-      status.textContent = "This JSON has no answers list. Paste the gem reply.";
+      status.textContent = "This JSON has no answers list. Paste the @pdf-survey-answer reply.";
       return;
     }
     if (!parsed.answers.length) {
@@ -1339,7 +1393,7 @@ ___RUN___
     try { parsed = JSON.parse(body); }
     catch (err) {
       if ((body.charAt(0) === "{" && /}\s*$/.test(body)) || /```\s*$/.test(trimmed)) {
-        setSourcesStatus("This reply is not valid JSON. Copy the sources skill code block and paste it again.", "bad");
+        setSourcesStatus("This reply is not valid JSON. Copy the @pdf-survey-sources code block and paste it again.", "bad");
       }
       return;
     }
@@ -1903,10 +1957,10 @@ ___RUN___
         cacheDel("filledPdf");
         cacheDel("reviewPdf");
         cacheDel("reviewItems");
-        cachePut("feedback", {name: stem + "-gem-feedback.txt", type: "text/plain", bytes: res.feedback});
+        cachePut("feedback", {name: stem + "-skill-feedback.txt", type: "text/plain", bytes: res.feedback});
         window.renderPreviews("fill-previews", [
-          {name: stem + "-gem-feedback.txt", kind: "text", bytes: res.feedback, type: "text/plain;charset=utf-8"}
-        ], stem + "-gem-feedback.zip");
+          {name: stem + "-skill-feedback.txt", kind: "text", bytes: res.feedback, type: "text/plain;charset=utf-8"}
+        ], stem + "-skill-feedback.zip");
         status.textContent = res.errors.length + " error(s). The first: " + res.errors[0];
         return;
       }
