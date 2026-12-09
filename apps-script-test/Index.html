@@ -456,6 +456,10 @@
       position: absolute; box-sizing: border-box; pointer-events: none;
       border: 3px solid transparent; border-radius: 3px;
     }
+    .zone-layer.is-empty {
+      border-color: #c9a227;
+      background: rgba(243, 226, 184, 0.42);
+    }
     .zone-layer.is-accepted { border-color: var(--ok); background: rgba(12, 107, 69, 0.28); }
     .zone-layer.is-refused { border-color: var(--bad); background: rgba(155, 35, 48, 0.28); }
     .zone-layer.is-current { border-color: var(--sky); box-shadow: 0 0 0 6px rgba(0, 169, 224, 0.35); }
@@ -519,7 +523,7 @@
 
   <section class="step" id="fill-step">
     <div class="step-title"><span class="step-no">03</span><h2>Fill the form</h2></div>
-    <p class="lead">The blank PDF and zones.json come from step 1. Paste the @pdf-survey-answer reply below. A JSON file still works if you already have one. The review opens underneath, one written answer at a time.</p>
+    <p class="lead">The blank PDF and zones.json come from step 1. Paste the @pdf-survey-answer reply below. The review opens underneath, one written zone at a time.</p>
     <div class="workspace">
     <div id="fill-previews" class="previews">
       <p class="empty-preview">A correction file will appear here if the answers cannot be written.</p>
@@ -527,17 +531,6 @@
     <div class="box work">
       <label class="paste-label" for="answers-paste">Paste the @pdf-survey-answer reply</label>
       <textarea id="answers-paste" class="paste" spellcheck="false" placeholder="Paste the @pdf-survey-answer reply here. The code block is fine: the page reads the JSON inside it."></textarea>
-      <p class="or">or drop a file</p>
-      <div class="drop" id="fill-drop">
-        <strong id="fill-title">Drop answers.json</strong>
-        <span class="hint" id="fill-hint">If step 1 has not run here yet, also drop the blank PDF and zones.json.</span>
-        <input id="fill-files" class="picker" type="file" multiple accept=".pdf,.json,application/pdf,application/json" onchange="onFillFiles(this)">
-      </div>
-      <ul id="fill-picked" class="picked">
-        <li id="slot-pdf" class="miss">Blank PDF · missing</li>
-        <li id="slot-zones" class="miss">zones.json · missing</li>
-        <li id="slot-answers" class="miss">answers.json · missing</li>
-      </ul>
       <div id="fill-status" class="status">Waiting for the PDF libraries…</div>
       <button id="step3bis-toggle" class="step3bis-toggle" type="button" aria-expanded="false" aria-controls="step3bis">
         <span class="step3bis-chevron" aria-hidden="true"></span>
@@ -545,14 +538,14 @@
         <span class="step3bis-optional">optional</span>
       </button>
       <div id="step3bis" class="step3bis" hidden>
-        <p class="lead">Paste the @pdf-survey-sources reply. Each review card can then show why that answer was chosen. You can also drop a sources.json file with the other files above.</p>
+        <p class="lead">Paste the @pdf-survey-sources reply. Each review card can then show why that answer was chosen.</p>
         <label class="paste-label" for="sources-paste">Paste the @pdf-survey-sources reply</label>
         <textarea id="sources-paste" class="paste" spellcheck="false" placeholder="Paste the @pdf-survey-sources reply here. The code block is fine: the page reads the JSON inside it."></textarea>
         <div id="sources-status" class="status sources-status">Optional. Paste after the answers if you have a sources reply.</div>
       </div>
       <div class="legend">
-        <div><span class="swatch" style="background:#d6e6f5"></span> still to review</div>
-        <div><span class="swatch" style="background:#f3e2b8"></span> to check</div>
+        <div><span class="swatch" style="background:#00a9e0"></span> in review</div>
+        <div><span class="swatch" style="background:#f3e2b8"></span> unfilled zone</div>
         <div><span class="swatch" style="background:#b7e4cf"></span> accepted</div>
         <div><span class="swatch" style="background:#f3c9c9"></span> refused</div>
       </div>
@@ -643,15 +636,6 @@ function textOf(record) {
 }
 function fileOf(record) {
   return new File([record.bytes], record.name, {type: record.type || ""});
-}
-function updateFillHint() {
-  var title = document.getElementById("fill-title");
-  var hint = document.getElementById("fill-hint");
-  var ready = !!(window.__fillPdf && window.__fillZones);
-  if (title) title.textContent = ready ? "Or drop answers.json" : "Or drop the files";
-  if (hint) hint.textContent = ready
-    ? "The blank PDF and zones.json from step 1 are already here. Drop them again to replace them."
-    : "Blank PDF, zones.json and answers.json, in any order.";
 }
 function setAnswersBox(text) {
   var box = document.getElementById("answers-paste");
@@ -799,8 +783,6 @@ function restoreCache() {
         cacheDel("sources");
       }
     }
-    if (typeof window.paintFillSlots === "function") window.paintFillSlots();
-    updateFillHint();
     if (!window.__running && !window.__startPrepare && all.zonesPdf && all.zonesTxt && all.zonesJson) {
       var zoneStem = String(all.zonesPdf.name).replace(/-zones\.pdf$/i, "");
       window.renderPreviews("prepare-previews", [
@@ -875,14 +857,10 @@ function clearPage() {
   var reviewStep = document.getElementById("review-step");
   if (reviewStep) { reviewStep.hidden = true; reviewStep.innerHTML = ""; }
   var fileInput = document.getElementById("file");
-  var fillInput = document.getElementById("fill-files");
   if (fileInput) fileInput.value = "";
-  if (fillInput) fillInput.value = "";
-  if (typeof window.paintFillSlots === "function") window.paintFillSlots();
-  updateFillHint();
   setStatus(window.__libsReady ? "Ready. Drop a PDF." : "Loading PDF libraries…");
   var fillStatus = document.getElementById("fill-status");
-  if (fillStatus) fillStatus.textContent = window.__libsReady ? "Ready. Paste the @pdf-survey-answer reply, or drop the PDF and zones.json." : "Waiting for the PDF libraries…";
+  if (fillStatus) fillStatus.textContent = window.__libsReady ? "Ready. Paste the @pdf-survey-answer reply." : "Waiting for the PDF libraries…";
 }
 function onResetClick() {
   if (!window.confirm("Clear the files kept in this browser?")) return;
@@ -902,17 +880,12 @@ function takePrepareFile(file) {
   document.getElementById("filename").textContent = file.name;
   window.__pdfFile = file;
   window.__fillPdf = file;
-  if (typeof window.paintFillSlots === "function") window.paintFillSlots();
-  updateFillHint();
   if (!window.__libsReady) {
     window.__startPrepare = true;
     setStatus("File received: " + file.name + ". PDF libraries are still loading…");
     return;
   }
   onRunClick();
-}
-function onFillFiles(input) {
-  if (typeof window.ingestFillFiles === "function") window.ingestFillFiles(input.files);
 }
 function onRunClick() {
   if (window.__running) {
@@ -1217,7 +1190,7 @@ function bootLibs() {
       } else if (window.__fillPdf && window.__fillZones) {
         fillStatus.textContent = "Ready. Paste the @pdf-survey-answer reply.";
       } else {
-        fillStatus.textContent = "Ready. Paste the @pdf-survey-answer reply, or drop the PDF and zones.json.";
+        fillStatus.textContent = "Ready. Paste the @pdf-survey-answer reply.";
       }
     }
     if (window.__startFill && typeof window.onFillClick === "function") window.onFillClick();
@@ -1238,9 +1211,6 @@ bindDrop("prepare-drop", function (files) {
     return;
   }
   takePrepareFile(file);
-});
-bindDrop("fill-drop", function (files) {
-  if (typeof window.ingestFillFiles === "function") window.ingestFillFiles(files);
 });
 bootLibs();
 </script>
@@ -3227,9 +3197,11 @@ const Run = (function () {
   }
 
   function reviewItems(plan, zmap, fillResults) {
-    var failed = {};
+    // Overflow still draws text (ok:false + overflow:true). Keep those zones in the
+    // review list so remarks and long values stay decidable and colourable.
+    var overflow = {};
     (fillResults || []).forEach(function (r) {
-      if (r.ok === false) failed[r.op.zone] = 1;
+      if (r && r.overflow) overflow[r.op.zone] = 1;
     });
     var answers = {};
     (plan.answers || []).forEach(function (a) { answers[a.index] = a; });
@@ -3237,7 +3209,6 @@ const Run = (function () {
     (zmap.zones || []).forEach(function (z) { zones[z.id] = z; });
     var items = [];
     (plan.ops || []).forEach(function (op) {
-      if (failed[op.zone]) return;
       var z = zones[op.zone];
       if (!z || !z.page) return;
       var ans = answers[op.answer] || {};
@@ -3245,7 +3216,16 @@ const Run = (function () {
         zone: op.zone, page: z.page, rect: zoneRect(z),
         ref: ans.ref || "", label: ans.label || "", role: op.role || "value",
         kind: op.op, text: op.op === "check" ? "" : (op.text || ""),
-        flag: !!op.flag, answer: op.answer
+        flag: !!op.flag || !!overflow[op.zone], answer: op.answer
+      });
+    });
+    (plan.unused || []).forEach(function (zid) {
+      var z = zones[zid];
+      if (!z || !z.page) return;
+      items.push({
+        zone: zid, page: z.page, rect: zoneRect(z),
+        ref: "", label: "", role: "empty",
+        kind: "empty", text: "", flag: true, answer: -1
       });
     });
     return items;
@@ -3376,7 +3356,6 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     fillPreviews.innerHTML = "<p class=\"empty-preview\">A correction file will appear here if the answers cannot be written.</p>";
     var reviewStep = document.getElementById("review-step");
     if (reviewStep) { reviewStep.hidden = true; reviewStep.innerHTML = ""; }
-    if (typeof window.paintFillSlots === "function") window.paintFillSlots();
     var stem = file.name.replace(/\.pdf$/i, "");
     file.arrayBuffer().then(function (buffer) {
       return Prepare.prepare(new Uint8Array(buffer), file.name, pdfjsLib, PDFLib).then(function (res) {
@@ -3390,9 +3369,7 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       var zonesName = stem + "-zones.json";
       window.__fillPdf = file;
       window.__fillZones = {file: new File([json], zonesName, {type: "application/json"}), text: json};
-      if (typeof window.paintFillSlots === "function") window.paintFillSlots();
-      if (typeof updateFillHint === "function") updateFillHint();
-      var fillStatus = document.getElementById("fill-status");
+          var fillStatus = document.getElementById("fill-status");
       if (fillStatus) fillStatus.textContent = "Ready. Paste the @pdf-survey-answer reply.";
       cachePut("blankPdf", {name: file.name, type: "application/pdf", bytes: bytesOf(packed.buffer)});
       cachePut("zonesPdf", {name: stem + "-zones.pdf", type: "application/pdf", bytes: bytesOf(res.pdf)});
@@ -3415,23 +3392,9 @@ if (typeof module === "object" && module.exports) module.exports = Run;
   var status = document.getElementById("fill-status");
   var previews = document.getElementById("fill-previews");
 
-  function slot(id, ok, text) {
-    var el = document.getElementById(id);
-    el.className = ok ? "ok" : "miss";
-    el.textContent = text;
-  }
-  function paintSlots() {
-    slot("slot-pdf", !!window.__fillPdf, window.__fillPdf ? "PDF · " + window.__fillPdf.name : "Blank PDF · missing");
-    slot("slot-zones", !!window.__fillZones, window.__fillZones ? "zones · " + window.__fillZones.file.name : "zones.json · missing");
-    slot("slot-answers", !!window.__fillAnswers, window.__fillAnswers ? "answers · " + window.__fillAnswers.file.name : "answers.json · missing");
-  }
-  window.paintFillSlots = paintSlots;
-
   function rememberAnswers(text, name) {
     window.__fillAnswers = {file: new File([text], name, {type: "application/json"}), text: text};
     cachePut("answers", {name: name, type: "application/json", bytes: text});
-    paintSlots();
-    if (typeof updateFillHint === "function") updateFillHint();
   }
   function startFillIfReady() {
     var missing = [];
@@ -3459,8 +3422,7 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       if (!window.__fillAnswers) return;
       window.__fillAnswers = null;
       cacheDel("answers");
-      paintSlots();
-      status.textContent = window.__fillPdf && window.__fillZones ? "Ready. Paste the @pdf-survey-answer reply." : "Ready. Paste the @pdf-survey-answer reply, or drop the PDF and zones.json.";
+      status.textContent = window.__fillPdf && window.__fillZones ? "Ready. Paste the @pdf-survey-answer reply." : "Ready. Paste the @pdf-survey-answer reply.";
       if (window.__fillSources && window.__fillSources.text) {
         try {
           var remapped = mapSourcesDoc(JSON.parse(extractJsonText(window.__fillSources.text)), null);
@@ -3577,106 +3539,6 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     });
   }
 
-  window.ingestFillFiles = function (fileList) {
-    var files = Array.prototype.slice.call(fileList || []);
-    if (!files.length) return;
-    var pdf = null;
-    var jsonFiles = [];
-    var unknown = [];
-    files.forEach(function (file) {
-      var name = file.name.toLowerCase();
-      if (/\.pdf$/.test(name) || file.type === "application/pdf") {
-        if (!pdf) pdf = file;
-      } else if (/\.json$/.test(name) || /json/.test(file.type || "")) jsonFiles.push(file);
-      else unknown.push(file.name);
-    });
-    if (pdf) {
-      window.__fillPdf = pdf;
-      pdf.arrayBuffer().then(function (buffer) {
-        cachePut("blankPdf", {name: pdf.name, type: "application/pdf", bytes: bytesOf(buffer)});
-      });
-    }
-    paintSlots();
-    if (typeof updateFillHint === "function") updateFillHint();
-    if (!jsonFiles.length) {
-      status.textContent = unknown.length
-        ? "Unrecognized file: " + unknown.join(", ") + "."
-        : (window.__fillPdf && window.__fillZones && window.__fillAnswers ? "Files ready." : "A JSON file is still missing.");
-        if (window.__fillPdf && window.__fillZones && window.__fillAnswers && window.__libsReady) window.onFillClick();
-        else if (window.__fillPdf && window.__fillZones && window.__fillAnswers) window.__startFill = true;
-      return;
-    }
-    status.textContent = "Reading the JSON files…";
-    Promise.all(jsonFiles.map(function (file) {
-      return file.text().then(function (text) { return {file: file, text: text}; });
-    })).then(function (loaded) {
-      var problems = unknown.slice();
-      var zonesHit = null;
-      var answersHit = null;
-      var sourcesHit = null;
-      loaded.forEach(function (item) {
-        var parsed;
-        try { parsed = JSON.parse(extractJsonText(item.text)); }
-        catch (err) { problems.push(item.file.name + " is not valid JSON"); return; }
-        var isZones = !!(parsed && Array.isArray(parsed.zones) && typeof parsed.map_id === "string");
-        var isAnswers = !!(parsed && Array.isArray(parsed.answers));
-        var isSources = !!(parsed && Array.isArray(parsed.sources) && typeof parsed.zone_map === "string" && !isAnswers);
-        if (isZones) {
-          if (zonesHit) problems.push("Two zone maps.");
-          else zonesHit = {file: item.file, text: item.text};
-        } else if (isAnswers) {
-          if (answersHit) problems.push("Two answer files.");
-          else answersHit = {file: item.file, text: item.text};
-        } else if (isSources) {
-          if (sourcesHit) problems.push("Two sources files.");
-          else sourcesHit = {file: item.file, text: item.text, parsed: parsed};
-        } else problems.push(item.file.name + " is neither a zone map, answers, nor sources.");
-      });
-      if (!problems.length) {
-        if (pdf) {
-          window.__fillPdf = pdf;
-          pdf.arrayBuffer().then(function (buffer) {
-            cachePut("blankPdf", {name: pdf.name, type: "application/pdf", bytes: bytesOf(buffer)});
-          });
-        }
-        if (zonesHit) {
-          window.__fillZones = zonesHit;
-          cachePut("zonesJson", {name: zonesHit.file.name, type: "application/json", bytes: zonesHit.text});
-        }
-        if (answersHit) {
-          window.__fillAnswers = answersHit;
-          cachePut("answers", {name: answersHit.file.name, type: "application/json", bytes: answersHit.text});
-          if (typeof setAnswersBox === "function") setAnswersBox(answersHit.text);
-        }
-        if (sourcesHit) {
-          var answersForMap = answersHit ? JSON.parse(extractJsonText(answersHit.text)) : answersData();
-          var mappedDrop = mapSourcesDoc(sourcesHit.parsed, answersForMap);
-          rememberSources(sourcesHit.text, sourcesHit.file.name, mappedDrop);
-          if (typeof setSourcesBox === "function") setSourcesBox(sourcesHit.text);
-          if (mappedDrop.warnings.length) setSourcesStatus(mappedDrop.warnings[0] + (mappedDrop.count ? " Showing " + mappedDrop.count + " source(s)." : ""), "warn");
-          else setSourcesStatus(mappedDrop.count + " source(s) loaded.", "ok");
-          var step3bisPanel = document.getElementById("step3bis");
-          var step3bisBtn = document.getElementById("step3bis-toggle");
-          if (step3bisPanel) step3bisPanel.hidden = false;
-          if (step3bisBtn) {
-            step3bisBtn.classList.add("on");
-            step3bisBtn.setAttribute("aria-expanded", "true");
-          }
-          refreshReviewSources();
-        }
-      }
-      paintSlots();
-      if (typeof updateFillHint === "function") updateFillHint();
-      if (problems.length) {
-        status.textContent = problems.join(" ");
-        return;
-      }
-      startFillIfReady();
-    }).catch(function (err) {
-      status.textContent = "Error: " + (err && err.message ? err.message : err);
-    });
-  };
-
   function loadDecisions(mapId) {
     try {
       var raw = localStorage.getItem("pdffill-decisions:" + mapId);
@@ -3752,7 +3614,11 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     var items = session.items || [];
     var mapId = (session.zmap && session.zmap.map_id) || "nomap";
     var known = {};
-    items.forEach(function (item) { known[item.zone] = 1; });
+    var emptyZones = {};
+    items.forEach(function (item) {
+      if (item.kind === "empty") emptyZones[item.zone] = 1;
+      else known[item.zone] = 1;
+    });
     var decisions = loadDecisions(mapId);
     Object.keys(decisions).forEach(function (zone) {
       if (!known[zone] || (decisions[zone] !== "accepted" && decisions[zone] !== "refused")) delete decisions[zone];
@@ -3807,7 +3673,9 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     var lookId = null;
     function decisionOf(zone) { return decisions[zone] || "pending"; }
     function pendingItems() {
-      return items.filter(function (item) { return decisionOf(item.zone) === "pending"; });
+      return items.filter(function (item) {
+        return item.kind !== "empty" && decisionOf(item.zone) === "pending";
+      });
     }
     function currentItem() {
       var pending = pendingItems();
@@ -3871,13 +3739,16 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     }
     function paintRail() {
       var pending = pendingItems();
-      var done = items.filter(function (item) { return decisionOf(item.zone) !== "pending"; });
+      var done = items.filter(function (item) {
+        return item.kind !== "empty" && decisionOf(item.zone) !== "pending";
+      });
       var accepted = 0, refused = 0, i;
       for (i = 0; i < done.length; i++) {
         if (decisionOf(done[i].zone) === "accepted") accepted += 1;
         else refused += 1;
       }
-      count.textContent = items.length
+      var writtenCount = items.filter(function (item) { return item.kind !== "empty"; }).length;
+      count.textContent = writtenCount
         ? pending.length + " to review · " + accepted + " accepted · " + refused + " refused"
         : "No written answer to review.";
       rail.innerHTML = "";
@@ -3888,7 +3759,7 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       if (!pending.length) {
         var empty = document.createElement("p");
         empty.className = "rail-empty";
-        empty.textContent = items.length ? "Every written answer has been reviewed." : "No zone was written.";
+        empty.textContent = writtenCount ? "Every written answer has been reviewed." : "No zone was written.";
         rail.appendChild(empty);
       } else {
         if (workIndex >= pending.length) workIndex = pending.length - 1;
@@ -3970,9 +3841,11 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       for (var i = 0; i < layers.length; i++) {
         var id = layers[i].getAttribute("data-zone");
         var decision = decisionOf(id);
-        layers[i].classList.toggle("is-current", id === zone);
-        layers[i].classList.toggle("is-accepted", decision === "accepted");
-        layers[i].classList.toggle("is-refused", decision === "refused");
+        var isEmpty = !!emptyZones[id];
+        layers[i].classList.toggle("is-empty", isEmpty && decision !== "accepted" && decision !== "refused");
+        layers[i].classList.toggle("is-current", id === zone && !isEmpty);
+        layers[i].classList.toggle("is-accepted", !isEmpty && decision === "accepted");
+        layers[i].classList.toggle("is-refused", !isEmpty && decision === "refused");
       }
       var layer = zone ? root.querySelector('.zone-layer[data-zone="' + zone + '"]') : null;
       if (!layer || zone === shownZone) return;
