@@ -279,7 +279,15 @@
     #review-step[hidden] { display: none; }
     .review-stage { display: grid; gap: 12px; }
     .review-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-    .review-bar p { margin: 0; color: var(--navy); font-size: 14px; font-weight: 600; }
+    .review-bar-left { display: grid; gap: 2px; min-width: 0; }
+    .review-bar-left > p:first-child { margin: 0; color: var(--navy); font-size: 14px; font-weight: 600; }
+    .review-keys {
+      margin: 0;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+    }
     .review-body { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
     .review-rail, .review-pages {
       max-height: calc(100vh - 150px);
@@ -290,7 +298,16 @@
     .review-rail { background: #fff; }
     .review-pages { background: #dfe6ec; padding: 16px; }
     .rail-head { margin: 0; padding: 12px 14px 8px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-    .rail-current { display: grid; gap: 8px; margin: 0 10px 8px; padding: 12px; background: #e5f6fc; border-radius: 12px; }
+    .rail-current {
+      display: grid;
+      gap: 8px;
+      margin: 0 10px 8px;
+      padding: 12px;
+      background: #e5f6fc;
+      border-radius: 12px;
+      box-shadow: 0 0 0 2px var(--sky);
+      outline: 1px solid rgba(0, 169, 224, 0.35);
+    }
     .rail-current-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
     .rail-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 10px 14px; }
     .rail-row > div { min-width: 0; }
@@ -833,6 +850,10 @@ function clearPage() {
   window.__fillAnswers = null;
   window.__fillSources = null;
   window.__paintReviewRail = null;
+  if (window.__reviewKeyHandler) {
+    document.removeEventListener("keydown", window.__reviewKeyHandler);
+    window.__reviewKeyHandler = null;
+  }
   window.__startPrepare = false;
   window.__startFill = false;
   window.__fillAgain = false;
@@ -3759,7 +3780,14 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     actions.appendChild(btnReview);
     actions.appendChild(btnFull);
     actions.appendChild(btnResetChoices);
-    bar.appendChild(count);
+    var barLeft = document.createElement("div");
+    barLeft.className = "review-bar-left";
+    var keysHint = document.createElement("p");
+    keysHint.className = "review-keys";
+    keysHint.textContent = "Enter = Accept · Del = Refuse";
+    barLeft.appendChild(count);
+    barLeft.appendChild(keysHint);
+    bar.appendChild(barLeft);
     bar.appendChild(actions);
     var body = document.createElement("div");
     body.className = "review-body";
@@ -3961,6 +3989,43 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       paintRail();
       paintHighlight();
     }
+    function typingTarget(el) {
+      if (!el) return false;
+      var tag = (el.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return true;
+      if (el.isContentEditable) return true;
+      return false;
+    }
+    function modalOpen() {
+      if (document.querySelector("dialog[open]")) return true;
+      if (document.querySelector("[aria-modal='true']")) return true;
+      return false;
+    }
+    function onReviewKey(event) {
+      if (!root || root.hidden) return;
+      if (event.defaultPrevented) return;
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (typingTarget(event.target) || typingTarget(document.activeElement)) return;
+      if (modalOpen()) return;
+      var current = currentItem();
+      if (!current) return;
+      var key = event.key || "";
+      if (key === "Enter") {
+        event.preventDefault();
+        setDecision(current.zone, "accepted");
+      } else if (key === "Delete" || key === "Del") {
+        event.preventDefault();
+        setDecision(current.zone, "refused");
+      } else if (key === "Backspace") {
+        event.preventDefault();
+        setDecision(current.zone, "refused");
+      }
+    }
+    if (window.__reviewKeyHandler) {
+      document.removeEventListener("keydown", window.__reviewKeyHandler);
+    }
+    window.__reviewKeyHandler = onReviewKey;
+    document.addEventListener("keydown", onReviewKey);
     function clearDecision(zone) {
       delete decisions[zone];
       saveDecisions(mapId, decisions);
