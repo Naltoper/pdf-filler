@@ -294,9 +294,42 @@
     .rail-current-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
     .rail-current-head p { margin: 0; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
     .rail-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 14px; }
-    .rail-row p, .rail-current .meta { margin: 0; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+    .rail-row p, .rail-current .meta, .rail-current .source { margin: 0; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
     .rail-row .meta, .rail-current .meta { color: var(--muted); font-size: 11px; }
+    .rail-row .source, .rail-current .source {
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
     .rail-upcoming { color: var(--muted); cursor: pointer; }
+    button.ghost {
+      background: #fff;
+      color: var(--navy);
+      border: 1px solid var(--line);
+    }
+    button.ghost:hover:not(:disabled) {
+      background: #f4f8fb;
+      border-color: var(--navy);
+    }
+    button.ghost.on {
+      border-color: var(--sky);
+      background: #e5f6fc;
+    }
+    #step3bis-toggle { margin-top: 16px; }
+    .step3bis {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px dashed var(--line);
+    }
+    .step3bis[hidden] { display: none; }
+    .step3bis .lead { margin-bottom: 10px; font-size: 14px; }
+    .step3bis textarea.paste { min-height: 120px; }
+    .sources-status { margin-top: 10px; }
+    .sources-status.is-warn { border-left-color: var(--warn); }
+    .sources-status.is-bad { border-left-color: var(--bad); }
+    .sources-status.is-ok { border-left-color: var(--ok); }
     .rail-upcoming:hover, .rail-row.is-looking { background: #e5f6fc; }
     .rail-done { cursor: pointer; }
     .rail-row.is-refused p:first-child { color: var(--bad); text-decoration: line-through; }
@@ -377,6 +410,7 @@
         <li>Open the Gemini gem and give it these two files.</li>
         <li>Copy the gem reply and paste it at step 3.</li>
       </ol>
+      <p>Optional: run the sources skill on that reply, then paste its JSON at Step 3 bis.</p>
     </div>
   </section>
 
@@ -402,6 +436,13 @@
         <li id="slot-answers" class="miss">answers.json · missing</li>
       </ul>
       <div id="fill-status" class="status">Waiting for the PDF libraries…</div>
+      <button id="step3bis-toggle" class="ghost" type="button" aria-expanded="false" aria-controls="step3bis">Step 3 bis (optional)</button>
+      <div id="step3bis" class="step3bis" hidden>
+        <p class="lead">Paste the sources skill reply. Each review card can then show why that answer was chosen. You can also drop a sources.json file with the other files above.</p>
+        <label class="paste-label" for="sources-paste">Paste the sources reply</label>
+        <textarea id="sources-paste" class="paste" spellcheck="false" placeholder="Paste the sources skill reply here. The code block is fine: the page reads the JSON inside it."></textarea>
+        <div id="sources-status" class="status sources-status">Optional. Paste after the answers if you have a sources reply.</div>
+      </div>
       <div class="legend">
         <div><span class="swatch" style="background:#d6e6f5"></span> still to review</div>
         <div><span class="swatch" style="background:#f3e2b8"></span> to check</div>
@@ -512,12 +553,115 @@ function setAnswersBox(text) {
   box.value = text || "";
   window.__settingPaste = false;
 }
+function setSourcesBox(text) {
+  var box = document.getElementById("sources-paste");
+  if (!box) return;
+  window.__settingSourcesPaste = true;
+  box.value = text || "";
+  window.__settingSourcesPaste = false;
+}
+function setSourcesStatus(text, kind) {
+  var el = document.getElementById("sources-status");
+  if (!el) return;
+  el.textContent = text || "";
+  el.className = "status sources-status" + (kind ? " is-" + kind : "");
+}
 function extractJsonText(raw) {
   var text = String(raw || "").replace(/^\uFEFF/, "").trim();
   var fenced = text.match(/```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```/i);
   if (fenced) return fenced[1].trim();
   if (text.indexOf("```") === 0) text = text.replace(/^```(?:json)?[ \t]*/, "").replace(/```\s*$/, "").trim();
   return text;
+}
+function answersData() {
+  if (!window.__fillAnswers || !window.__fillAnswers.text) return null;
+  try { return JSON.parse(window.__fillAnswers.text); }
+  catch (err) { return null; }
+}
+function answersZoneMap(data) {
+  data = data || answersData();
+  return data && data.form && typeof data.form.zone_map === "string" ? data.form.zone_map : "";
+}
+function clearSourcesState() {
+  window.__fillSources = null;
+  cacheDel("sources");
+  setSourcesBox("");
+  setSourcesStatus("Optional. Paste after the answers if you have a sources reply.");
+}
+function rememberSources(text, name, mapped) {
+  window.__fillSources = {
+    file: new File([text], name || "sources.json", {type: "application/json"}),
+    text: text,
+    zoneMap: mapped.zoneMap,
+    byN: mapped.byN,
+    warnings: mapped.warnings || []
+  };
+  cachePut("sources", {name: name || "sources.json", type: "application/json", bytes: text});
+}
+function mapSourcesDoc(parsed, answers) {
+  var warnings = [];
+  var byN = {};
+  var zoneMap = parsed && typeof parsed.zone_map === "string" ? parsed.zone_map : "";
+  var list = parsed && Array.isArray(parsed.sources) ? parsed.sources : [];
+  var answerList = answers && Array.isArray(answers.answers) ? answers.answers : null;
+  var expectedMap = answersZoneMap(answers);
+  if (expectedMap && zoneMap && expectedMap !== zoneMap) {
+    warnings.push("These sources look like they belong to a different form or version than the answers you pasted. Nothing is blocked — please check each justification before you trust it.");
+  }
+  if (answerList && list.length && list.length !== answerList.length) {
+    warnings.push("The sources list has " + list.length + " item(s), but the answers list has " + answerList.length + ". Matching entries are still shown.");
+  }
+  var seen = {};
+  list.forEach(function (entry, idx) {
+    if (!entry || typeof entry !== "object") {
+      warnings.push("Skipped a source entry that is not an object.");
+      return;
+    }
+    var n = entry.n;
+    if (typeof n !== "number" || !isFinite(n) || Math.floor(n) !== n || n < 1) {
+      warnings.push("Skipped a source entry with an invalid number (n).");
+      return;
+    }
+    if (seen[n]) {
+      warnings.push("Skipped duplicate source number " + n + ".");
+      return;
+    }
+    if (typeof entry.source !== "string") {
+      warnings.push("Skipped source number " + n + " because its text is missing.");
+      return;
+    }
+    if (answerList && n > answerList.length) {
+      warnings.push("Skipped source number " + n + " because it is past the end of the answers list.");
+      return;
+    }
+    if (answerList) {
+      var ans = answerList[n - 1];
+      if (ans) {
+        if (typeof entry.ref === "string" && entry.ref !== ans.ref) {
+          warnings.push("Source " + n + " refers to a different question id than the answers file.");
+        }
+        if (typeof entry.label === "string" && entry.label !== ans.label) {
+          warnings.push("Source " + n + " refers to a different question label than the answers file.");
+        }
+        var ansZone = Object.prototype.hasOwnProperty.call(ans, "zone") ? ans.zone : null;
+        if (Object.prototype.hasOwnProperty.call(entry, "zone") && entry.zone !== ansZone) {
+          warnings.push("Source " + n + " points to a different zone than the answers file.");
+        }
+      }
+    }
+    seen[n] = 1;
+    byN[n] = String(entry.source);
+  });
+  return {zoneMap: zoneMap, byN: byN, warnings: warnings, count: Object.keys(byN).length};
+}
+function sourceTextForAnswer(answerIndex) {
+  var pack = window.__fillSources;
+  if (!pack || !pack.byN) return "";
+  var text = pack.byN[answerIndex + 1];
+  return typeof text === "string" ? text : "";
+}
+function refreshReviewSources() {
+  if (typeof window.__paintReviewRail === "function") window.__paintReviewRail();
 }
 function restoreCache() {
   return cacheAll().then(function (all) {
@@ -534,6 +678,19 @@ function restoreCache() {
       var answersText = textOf(all.answers);
       window.__fillAnswers = {file: new File([answersText], all.answers.name, {type: "application/json"}), text: answersText};
       setAnswersBox(answersText);
+    }
+    if (all.sources && !window.__fillSources) {
+      var sourcesText = textOf(all.sources);
+      try {
+        var sourcesParsed = JSON.parse(extractJsonText(sourcesText));
+        var mapped = mapSourcesDoc(sourcesParsed, answersData());
+        rememberSources(sourcesText, all.sources.name, mapped);
+        setSourcesBox(sourcesText);
+        if (mapped.warnings.length) setSourcesStatus(mapped.warnings[0], "warn");
+        else if (mapped.count) setSourcesStatus(mapped.count + " source(s) restored.", "ok");
+      } catch (err) {
+        cacheDel("sources");
+      }
     }
     if (typeof window.paintFillSlots === "function") window.paintFillSlots();
     updateFillHint();
@@ -584,10 +741,21 @@ function clearPage() {
   window.__fillPdf = null;
   window.__fillZones = null;
   window.__fillAnswers = null;
+  window.__fillSources = null;
+  window.__paintReviewRail = null;
   window.__startPrepare = false;
   window.__startFill = false;
   window.__fillAgain = false;
   setAnswersBox("");
+  setSourcesBox("");
+  setSourcesStatus("Optional. Paste after the answers if you have a sources reply.");
+  var step3bis = document.getElementById("step3bis");
+  var step3bisToggle = document.getElementById("step3bis-toggle");
+  if (step3bis) step3bis.hidden = true;
+  if (step3bisToggle) {
+    step3bisToggle.classList.remove("on");
+    step3bisToggle.setAttribute("aria-expanded", "false");
+  }
   document.getElementById("filename").textContent = "Drop the blank PDF";
   document.getElementById("prepare-previews").innerHTML = "<p class=\"empty-preview\">Previews of zones.pdf and zones.txt will appear here.</p>";
   var fillPreviews = document.getElementById("fill-previews");
@@ -982,7 +1150,13 @@ ___RUN___
     status.textContent = "Detecting zones…";
     window.__fillAnswers = null;
     if (typeof setAnswersBox === "function") setAnswersBox("");
-    ["answers", "filledPdf", "reviewPdf", "feedback", "reviewItems"].forEach(cacheDel);
+    ["answers", "sources", "filledPdf", "reviewPdf", "feedback", "reviewItems"].forEach(cacheDel);
+    window.__fillAnswers = null;
+    window.__fillSources = null;
+    window.__paintReviewRail = null;
+    setAnswersBox("");
+    setSourcesBox("");
+    setSourcesStatus("Optional. Paste after the answers if you have a sources reply.");
     var fillPreviews = document.getElementById("fill-previews");
     fillPreviews.hidden = false;
     fillPreviews.innerHTML = "<p class=\"empty-preview\">A correction file will appear here if the answers cannot be written.</p>";
@@ -1073,6 +1247,15 @@ ___RUN___
       cacheDel("answers");
       paintSlots();
       status.textContent = window.__fillPdf && window.__fillZones ? "Ready. Paste the gem reply." : "Ready. Paste the gem reply, or drop the PDF and zones.json.";
+      if (window.__fillSources && window.__fillSources.text) {
+        try {
+          var remapped = mapSourcesDoc(JSON.parse(extractJsonText(window.__fillSources.text)), null);
+          rememberSources(window.__fillSources.text, window.__fillSources.file && window.__fillSources.file.name, remapped);
+          if (remapped.warnings.length) setSourcesStatus(remapped.warnings[0], "warn");
+          else if (remapped.count) setSourcesStatus(remapped.count + " source(s) loaded.", "ok");
+        } catch (err) {}
+        refreshReviewSources();
+      }
       return;
     }
     var body = extractJsonText(trimmed);
@@ -1094,7 +1277,63 @@ ___RUN___
     }
     if (window.__fillAnswers && window.__fillAnswers.text === body) return;
     rememberAnswers(body, "answers.json");
+    if (window.__fillSources && window.__fillSources.text) {
+      try {
+        var again = mapSourcesDoc(JSON.parse(extractJsonText(window.__fillSources.text)), parsed);
+        rememberSources(window.__fillSources.text, window.__fillSources.file && window.__fillSources.file.name, again);
+        if (again.warnings.length) setSourcesStatus(again.warnings[0] + (again.count ? " " + again.count + " source(s) still shown." : ""), "warn");
+        else if (again.count) setSourcesStatus(again.count + " source(s) loaded.", "ok");
+      } catch (err) {}
+    }
     startFillIfReady();
+  };
+  window.acceptPastedSources = function (raw) {
+    var trimmed = String(raw || "").trim();
+    if (!trimmed) {
+      if (!window.__fillSources) {
+        setSourcesStatus("Optional. Paste after the answers if you have a sources reply.");
+        return;
+      }
+      window.__fillSources = null;
+      cacheDel("sources");
+      setSourcesStatus("Sources cleared.");
+      refreshReviewSources();
+      return;
+    }
+    var body = extractJsonText(trimmed);
+    var parsed;
+    try { parsed = JSON.parse(body); }
+    catch (err) {
+      if ((body.charAt(0) === "{" && /}\s*$/.test(body)) || /```\s*$/.test(trimmed)) {
+        setSourcesStatus("This reply is not valid JSON. Copy the sources skill code block and paste it again.", "bad");
+      }
+      return;
+    }
+    if (!parsed || typeof parsed.zone_map !== "string" || !Array.isArray(parsed.sources)) {
+      setSourcesStatus("This JSON is not a sources reply. It needs a zone_map and a sources list.", "bad");
+      return;
+    }
+    if (Array.isArray(parsed.answers)) {
+      setSourcesStatus("This looks like an answers file. Paste answers above, and keep sources in Step 3 bis.", "bad");
+      return;
+    }
+    var mapped = mapSourcesDoc(parsed, answersData());
+    if (!mapped.count && !parsed.sources.length) {
+      setSourcesStatus("The sources list is empty.", "bad");
+      return;
+    }
+    if (window.__fillSources && window.__fillSources.text === body &&
+        JSON.stringify(window.__fillSources.byN) === JSON.stringify(mapped.byN)) {
+      refreshReviewSources();
+      return;
+    }
+    rememberSources(body, "sources.json", mapped);
+    if (mapped.warnings.length) {
+      setSourcesStatus(mapped.warnings[0] + (mapped.count ? " Showing " + mapped.count + " source(s)." : ""), "warn");
+    } else {
+      setSourcesStatus(mapped.count + " source(s) loaded.", "ok");
+    }
+    refreshReviewSources();
   };
   var answersBox = document.getElementById("answers-paste");
   if (answersBox) {
@@ -1102,6 +1341,25 @@ ___RUN___
       if (window.__settingPaste) return;
       clearTimeout(window.__pasteTimer);
       window.__pasteTimer = setTimeout(function () { window.acceptPastedAnswers(answersBox.value); }, 200);
+    });
+  }
+  var sourcesBox = document.getElementById("sources-paste");
+  if (sourcesBox) {
+    sourcesBox.addEventListener("input", function () {
+      if (window.__settingSourcesPaste) return;
+      clearTimeout(window.__sourcesPasteTimer);
+      window.__sourcesPasteTimer = setTimeout(function () { window.acceptPastedSources(sourcesBox.value); }, 200);
+    });
+  }
+  var step3bisToggle = document.getElementById("step3bis-toggle");
+  var step3bis = document.getElementById("step3bis");
+  if (step3bisToggle && step3bis) {
+    step3bisToggle.addEventListener("click", function () {
+      var open = step3bis.hidden;
+      step3bis.hidden = !open;
+      step3bisToggle.classList.toggle("on", open);
+      step3bisToggle.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open && sourcesBox) sourcesBox.focus();
     });
   }
 
@@ -1141,19 +1399,24 @@ ___RUN___
       var problems = unknown.slice();
       var zonesHit = null;
       var answersHit = null;
+      var sourcesHit = null;
       loaded.forEach(function (item) {
         var parsed;
-        try { parsed = JSON.parse(item.text); }
+        try { parsed = JSON.parse(extractJsonText(item.text)); }
         catch (err) { problems.push(item.file.name + " is not valid JSON"); return; }
         var isZones = !!(parsed && Array.isArray(parsed.zones) && typeof parsed.map_id === "string");
         var isAnswers = !!(parsed && Array.isArray(parsed.answers));
+        var isSources = !!(parsed && Array.isArray(parsed.sources) && typeof parsed.zone_map === "string" && !isAnswers);
         if (isZones) {
           if (zonesHit) problems.push("Two zone maps.");
           else zonesHit = {file: item.file, text: item.text};
         } else if (isAnswers) {
           if (answersHit) problems.push("Two answer files.");
           else answersHit = {file: item.file, text: item.text};
-        } else problems.push(item.file.name + " is neither a zone map nor answers.");
+        } else if (isSources) {
+          if (sourcesHit) problems.push("Two sources files.");
+          else sourcesHit = {file: item.file, text: item.text, parsed: parsed};
+        } else problems.push(item.file.name + " is neither a zone map, answers, nor sources.");
       });
       if (!problems.length) {
         if (pdf) {
@@ -1170,6 +1433,22 @@ ___RUN___
           window.__fillAnswers = answersHit;
           cachePut("answers", {name: answersHit.file.name, type: "application/json", bytes: answersHit.text});
           if (typeof setAnswersBox === "function") setAnswersBox(answersHit.text);
+        }
+        if (sourcesHit) {
+          var answersForMap = answersHit ? JSON.parse(extractJsonText(answersHit.text)) : answersData();
+          var mappedDrop = mapSourcesDoc(sourcesHit.parsed, answersForMap);
+          rememberSources(sourcesHit.text, sourcesHit.file.name, mappedDrop);
+          if (typeof setSourcesBox === "function") setSourcesBox(sourcesHit.text);
+          if (mappedDrop.warnings.length) setSourcesStatus(mappedDrop.warnings[0] + (mappedDrop.count ? " Showing " + mappedDrop.count + " source(s)." : ""), "warn");
+          else setSourcesStatus(mappedDrop.count + " source(s) loaded.", "ok");
+          var step3bisPanel = document.getElementById("step3bis");
+          var step3bisBtn = document.getElementById("step3bis-toggle");
+          if (step3bisPanel) step3bisPanel.hidden = false;
+          if (step3bisBtn) {
+            step3bisBtn.classList.add("on");
+            step3bisBtn.setAttribute("aria-expanded", "true");
+          }
+          refreshReviewSources();
         }
       }
       paintSlots();
@@ -1281,9 +1560,12 @@ ___RUN___
     var btnValid = actionButton("Download validated PDF");
     var btnReview = actionButton("Download decision review");
     var btnFull = actionButton("Download full fill");
+    var btnResetChoices = actionButton("Reset all choices");
+    btnResetChoices.className = "ghost";
     actions.appendChild(btnValid);
     actions.appendChild(btnReview);
     actions.appendChild(btnFull);
+    actions.appendChild(btnResetChoices);
     bar.appendChild(count);
     bar.appendChild(actions);
     var body = document.createElement("div");
@@ -1313,6 +1595,15 @@ ___RUN___
       if (workIndex < 0) workIndex = 0;
       return pending[workIndex];
     }
+    function sourceLine(item) {
+      var idx = typeof item.answer === "number" ? item.answer : -1;
+      var src = idx >= 0 ? sourceTextForAnswer(idx) : "";
+      if (!src) return null;
+      var line = document.createElement("p");
+      line.className = "source";
+      line.textContent = src;
+      return line;
+    }
     function itemText(item) {
       var text = document.createElement("div");
       var main = document.createElement("p");
@@ -1328,6 +1619,8 @@ ___RUN___
       meta.textContent = bits.join(" · ");
       text.appendChild(main);
       text.appendChild(meta);
+      var source = sourceLine(item);
+      if (source) text.appendChild(source);
       return text;
     }
     function choiceButtons(zone) {
@@ -1393,6 +1686,8 @@ ___RUN___
             if (item.flag) bits.push("to check");
             meta.textContent = bits.join(" · ");
             row.appendChild(meta);
+            var currentSource = sourceLine(item);
+            if (currentSource) row.appendChild(currentSource);
           } else row.appendChild(itemText(item));
           rail.appendChild(row);
         });
@@ -1476,6 +1771,20 @@ ___RUN___
       paintRail();
       paintHighlight();
     }
+    function resetAllChoices() {
+      decisions = {};
+      saveDecisions(mapId, decisions);
+      lookId = null;
+      shownZone = null;
+      workIndex = 0;
+      paintRail();
+      paintHighlight();
+      status.textContent = "All accept / refuse choices were cleared. Every written answer is back to review.";
+    }
+    window.__paintReviewRail = function () {
+      paintRail();
+      paintHighlight();
+    };
     function downloadBuilt(field, name) {
       status.textContent = "Building the PDF…";
       btnValid.disabled = true;
@@ -1497,6 +1806,7 @@ ___RUN___
     btnValid.onclick = function () { downloadBuilt("filled", session.stem + "-validated.pdf"); };
     btnReview.onclick = function () { downloadBuilt("review", session.stem + "-decision-review.pdf"); };
     btnFull.onclick = function () { saveBlob(session.filled, session.stem + "-filled.pdf", "application/pdf"); };
+    btnResetChoices.onclick = function () { resetAllChoices(); };
     paintRail();
     if (root.scrollIntoView) root.scrollIntoView({block: "start", behavior: "smooth"});
     if (!items.length || typeof pdfjsLib === "undefined") return;

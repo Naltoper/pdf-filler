@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Per-answer sources produced by the second Gemini skill (PROMPT-SOURCES)",
+  "type": "object",
+  "required": ["zone_map", "sources"],
+  "additionalProperties": false,
+  "$defs": {
+    "zone": {"type": ["string", "null"], "pattern": "^Z[0-9]+$"}
+  },
+  "properties": {
+    "zone_map": {"type": "string", "pattern": "^[0-9a-f]{8}$"},
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["n", "ref", "label", "source"],
+        "additionalProperties": false,
+        "properties": {
+          "n": {"type": "integer", "minimum": 1},
+          "ref": {"type": "string", "minLength": 1},
+          "label": {"type": "string", "minLength": 1},
+          "zone": {"$ref": "#/$defs/zone"},
+          "source": {"type": "string", "minLength": 1, "maxLength": 180}
+        }
+      }
+    }
+  }
+}
