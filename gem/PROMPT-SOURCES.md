@@ -38,7 +38,7 @@ The object has exactly two keys, `zone_map` and `sources`. No other key is allow
 
 `zone_map` is the `form.zone_map` string, copied with no change.
 
-`sources` is an array with one object per answer, same count, same order. Never group answers. Never skip a signature, a reserved field, a null value, or a `do_not_fill` answer.
+`sources` is an array with one object per answer, same count, same order. Never group answers. Never skip a signature, a reserved field, a null value, or a `do_not_fill` answer. One source covers the whole answer, including its checkbox/value and any `remark` or `inline_text` written with it. Do not emit a second source for the remark zone.
 
 Allowed keys on a source object, and no others:
 

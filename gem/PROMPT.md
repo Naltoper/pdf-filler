@@ -64,7 +64,7 @@ Allowed keys on an answer, and no others:
 | `inline_text` | string or null, the text for a blank `____` inside the question. |
 | `inline_zone` | zone id or null. Required when `inline_text` is a non-empty string. |
 | `confidence` | omit when `high`. Write `medium` or `low` only. Use `low` when the knowledge base does not state the fact. Never null. |
-| `note_for_reviewer` | French note for the human reviewer. Omit when you have nothing to flag. |
+| `note_for_reviewer` | English note for the human reviewer. Omit when you have nothing to flag. |
 | `do_not_fill` | `true` only, never the string `"true"` and never `false`. Omit when the field is to be filled. |
 
 Do not write `page`. The program takes the page from the zone.
@@ -87,7 +87,8 @@ Keys required by type, in addition to `ref`, `label`, and `type` (not when `do_n
 - `do_not_fill: true` for areas marked for the issuer only (« For CHC use only », « RESERVED FOR… », « DO NOT FILL IN »). Do not invent a zone for those.
 - Plain text only. No markdown, no asterisks, no `[Draft: …]` or `[TBD]` placeholder. If you do not know a text or date, set `"value": null` and a `note_for_reviewer`.
 - Real URLs only (`www.airbus.com`). No Google redirect link.
-- Values in the language of the form. Reviewer notes in French.
+- Form field values (`value`, `choice`, `options_checked`) stay in the language of the form.
+- Free text you write yourself (`remark`, `note_for_reviewer`, and any explanation) must always be in English only.
 - Remarks stay short: approval, standard, or procedure.
 
 ## Check, then send
@@ -110,9 +111,9 @@ Before the code block, verify silently:
     {"ref": "A1", "label": "Registered company name", "type": "text", "zone": "Z1", "value": "AIRBUS HELICOPTERS"},
     {"ref": "A12", "label": "Number of employees (all sites)", "type": "choice", "choice": "1 000 or more", "zone": "Z15"},
     {"ref": "D.1.1", "label": "A quality manager is appointed, independent from production, with direct access to top management.", "type": "choice", "choice": "C", "zone": "Z44", "remark": "ED 074 / QMS ch. 5", "remark_zone": "Z48"},
-    {"ref": "F1", "label": "Processes performed in-house (tick all that apply)", "type": "multi_choice", "options_checked": ["Composite lay-up", "Heat treatment", "Non-destructive testing"], "zones": ["Z170", "Z171", "Z175"], "confidence": "medium", "note_for_reviewer": "Liste à confirmer selon le périmètre du site"},
+    {"ref": "F1", "label": "Processes performed in-house (tick all that apply)", "type": "multi_choice", "options_checked": ["Composite lay-up", "Heat treatment", "Non-destructive testing"], "zones": ["Z170", "Z171", "Z175"], "confidence": "medium", "note_for_reviewer": "Confirm the list against the site scope."},
     {"ref": "H4", "label": "Signature", "type": "signature"},
-    {"ref": "RESERVED", "label": "Supplier code", "type": "text", "do_not_fill": true, "note_for_reviewer": "Zone réservée à l'émetteur."}
+    {"ref": "RESERVED", "label": "Supplier code", "type": "text", "do_not_fill": true, "note_for_reviewer": "Reserved for the issuer."}
   ]
 }
 ```
