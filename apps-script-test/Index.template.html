@@ -1893,6 +1893,13 @@ ___RUN___
       if (el.isContentEditable) return true;
       return false;
     }
+    function buttonTarget(el) {
+      if (!el) return false;
+      var tag = (el.tagName || "").toLowerCase();
+      if (tag === "button" || tag === "a" || tag === "summary") return true;
+      if (el.getAttribute && el.getAttribute("role") === "button") return true;
+      return false;
+    }
     function modalOpen() {
       if (document.querySelector("dialog[open]")) return true;
       if (document.querySelector("[aria-modal='true']")) return true;
@@ -1903,6 +1910,7 @@ ___RUN___
       if (event.defaultPrevented) return;
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (typingTarget(event.target) || typingTarget(document.activeElement)) return;
+      if (buttonTarget(event.target) || buttonTarget(document.activeElement)) return;
       if (modalOpen()) return;
       var current = currentItem();
       if (!current) return;
