@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Form answers produced by the Gemini gem, each one pointing to a numbered zone",
+  "title": "Form answers produced by the @pdf-survey-answer skill, each one pointing to a numbered zone",
   "type": "object",
   "required": ["form", "answers"],
   "additionalProperties": false,

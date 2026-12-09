@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Per-answer sources produced by the second Gemini skill (PROMPT-SOURCES)",
+  "title": "Per-answer sources produced by the @pdf-survey-sources skill (PROMPT-SOURCES)",
   "type": "object",
   "required": ["zone_map", "sources"],
   "additionalProperties": false,

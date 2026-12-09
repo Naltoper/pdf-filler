@@ -1,13 +1,14 @@
-# Gem instructions — « Supplier form answers »
+# Skill instructions — @pdf-survey-answer
 
-Paste everything below the line into the Gemini gem instructions (web app only). The gem receives:
+Paste everything below the line into the **@pdf-survey-answer** skill instructions (web app only). The skill receives:
 
 1. the blank form (PDF), when the user adds it ;
 2. `zones.pdf` — the same form with every zone outlined and numbered (`Z1`, `Z2`…) ;
 3. `zones.txt` — the text list of those zones ;
 4. the Airbus Helicopters knowledge base (Master QMS).
 
-The user copies the code block the gem returns and pastes it into step 3 of the page.
+The user copies the code block the skill returns and pastes it into step 3 of the page.
+Optional next step: feed that same answers JSON to **@pdf-survey-sources** (`gem/PROMPT-SOURCES.md`), then paste its reply at Step 3 bis.
 
 ---
 
