@@ -8,7 +8,7 @@ description: Fill supplier questionnaires (flat or fillable PDF) from a @pdf-sur
 Outil : package `formfill` (Python, venv `.venv`). Toujours depuis la racine du repo avec `.venv/bin/python -m formfill`.
 Si `.venv` n'existe pas : `uv venv .venv && uv pip install --python .venv/bin/python -r requirements.txt`.
 
-La skill **@pdf-survey-answer** (app web uniquement) choisit les zones. Le script détecte, valide et écrit. Pas d'API, pas d'autre IA pour le placement. PDF uniquement. Optionnel : **@pdf-survey-sources** cite une source par réponse (`gem/PROMPT-SOURCES.md`) sans réécrire le JSON answers.
+La skill **@pdf-survey-answer** (app web uniquement) choisit les zones. Le script détecte, valide et écrit. Pas d'API, pas d'autre IA pour le placement. PDF uniquement. Optionnel : **@pdf-survey-sources** cite une source par réponse en anglais (`gem/PROMPT-SOURCES.md`, fallback exact `Not found in the knowledge base.`) sans réécrire le JSON answers.
 
 ## Dossier de travail (job)
 

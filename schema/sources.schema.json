@@ -21,7 +21,12 @@
           "ref": {"type": "string", "minLength": 1},
           "label": {"type": "string", "minLength": 1},
           "zone": {"$ref": "#/$defs/zone"},
-          "source": {"type": "string", "minLength": 1, "maxLength": 180}
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180,
+            "description": "English citation, or exactly \"Not found in the knowledge base.\" when no attached passage supports the answer. Older pastes may still use \"Non trouvé dans la base.\"."
+          }
         }
       }
     }

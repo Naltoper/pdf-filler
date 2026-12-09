@@ -6,1008 +6,1008 @@
       "ref": "1.0",
       "label": "Company Legal Name:",
       "zone": "Z1",
-      "source": "Master QMS, §2.1 — raison sociale déclarée AIRBUS HELICOPTERS."
+      "source": "Master QMS, §2.1 — the declared legal name is AIRBUS HELICOPTERS."
     },
     {
       "n": 2,
       "ref": "1.0",
       "label": "Address:",
       "zone": "Z2",
-      "source": "Master QMS, §demo — justification de test pour 1.0."
+      "source": "Master QMS, §demo — test justification for 1.0."
     },
     {
       "n": 3,
       "ref": "1.0",
       "label": "Phone:",
       "zone": "Z3",
-      "source": "Master QMS, §demo — justification de test pour 1.0."
+      "source": "Master QMS, §demo — test justification for 1.0."
     },
     {
       "n": 4,
       "ref": "1.0",
       "label": "E-Mail:",
       "zone": "Z4",
-      "source": "Master QMS, §demo — justification de test pour 1.0."
+      "source": "Master QMS, §demo — test justification for 1.0."
     },
     {
       "n": 5,
       "ref": "1.0",
       "label": "Website:",
       "zone": "Z5",
-      "source": "Master QMS, §demo — justification de test pour 1.0."
+      "source": "Master QMS, §demo — test justification for 1.0."
     },
     {
       "n": 6,
       "ref": "1.0",
       "label": "Total Employees / relevant employees:",
       "zone": "Z6",
-      "source": "Master QMS, §demo — justification de test pour 1.0."
+      "source": "Master QMS, §demo — test justification for 1.0."
     },
     {
       "n": 7,
       "ref": "1.0",
       "label": "Quality Contact:",
       "zone": "Z7",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 8,
       "ref": "1.0",
       "label": "Order / Commercial Contact:",
       "zone": "Z8",
-      "source": "Master QMS, §demo — justification de test pour 1.0."
+      "source": "Master QMS, §demo — test justification for 1.0."
     },
     {
       "n": 9,
       "ref": "1.0",
       "label": "Claims / Reclamation Contact:",
       "zone": "Z9",
-      "source": "Master QMS, §demo — justification de test pour 1.0."
+      "source": "Master QMS, §demo — test justification for 1.0."
     },
     {
       "n": 10,
       "ref": "1.0",
       "label": "Supplier / Contractor / Subcontractor reference (if any):",
       "zone": "Z10",
-      "source": "Master QMS, §demo — justification de test pour 1.0."
+      "source": "Master QMS, §demo — test justification for 1.0."
     },
     {
       "n": 11,
       "ref": "1.1",
       "label": "Type of Business / Supply Category: (please mark appropriate boxes)",
       "zone": null,
-      "source": "Master QMS, §demo — justification de test pour 1.1."
+      "source": "Master QMS, §demo — test justification for 1.1."
     },
     {
       "n": 12,
       "ref": "1.2.1",
       "label": "Relevant EASA / LBA approval or authorisation number and scope available and current?",
       "zone": "Z31",
-      "source": "Master QMS, §demo — justification de test pour 1.2.1."
+      "source": "Master QMS, §demo — test justification for 1.2.1."
     },
     {
       "n": 13,
       "ref": "1.2.2",
       "label": "Other aviation authority approval/certificate applicable to the supplied product/service available and current?",
       "zone": "Z35",
-      "source": "Master QMS, §demo — justification de test pour 1.2.2."
+      "source": "Master QMS, §demo — test justification for 1.2.2."
     },
     {
       "n": 14,
       "ref": "1.2.3",
       "label": "ISO or equivalent management-system certification applicable to the supplied product/service available and current?",
       "zone": "Z39",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 15,
       "ref": "1.2.4",
       "label": "Accreditation/certification for specialised services (e.g. calibration, NDT, special processes) available where required?",
       "zone": "Z43",
-      "source": "Master QMS, §demo — justification de test pour 1.2.4."
+      "source": "Master QMS, §demo — test justification for 1.2.4."
     },
     {
       "n": 16,
       "ref": "1.2.5",
       "label": "Are copies of relevant approvals/certificates available for review?",
       "zone": "Z47",
-      "source": "Master QMS, §demo — justification de test pour 1.2.5."
+      "source": "Master QMS, §demo — test justification for 1.2.5."
     },
     {
       "n": 17,
       "ref": "1.2.6",
       "label": "Date of last relevant authority, certification or customer audit:",
       "zone": "Z54",
-      "source": "Master QMS, §demo — justification de test pour 1.2.6."
+      "source": "Master QMS, §demo — test justification for 1.2.6."
     },
     {
       "n": 18,
       "ref": "1.2.7",
       "label": "Are there any current suspended, restricted or expired approvals relevant to the supplied scope?",
       "zone": "Z57",
-      "source": "Master QMS, §demo — justification de test pour 1.2.7."
+      "source": "Master QMS, §demo — test justification for 1.2.7."
     },
     {
       "n": 19,
       "ref": "2.0.1",
       "label": "Please describe the goods, parts, materials, maintenance or services supplied to DLHT.",
       "zone": "Z59",
-      "source": "Master QMS, §demo — justification de test pour 2.0.1."
+      "source": "Master QMS, §demo — test justification for 2.0.1."
     },
     {
       "n": 20,
       "ref": "2.0.2",
       "label": "Is the supplied scope clearly defined in the quotation, purchase order, contract or technical documentation?",
       "zone": "Z64",
-      "source": "Master QMS, §demo — justification de test pour 2.0.2."
+      "source": "Master QMS, §demo — test justification for 2.0.2."
     },
     {
       "n": 21,
       "ref": "2.0.3",
       "label": "Where approval is required, does the supplier’s approval scope cover the intended goods/services?",
       "zone": "Z68",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 22,
       "ref": "2.0.4",
       "label": "Are limitations, ratings, locations and/or capabilities relevant to the supplied scope clearly defined and current?",
       "zone": "Z72",
-      "source": "Master QMS, §demo — justification de test pour 2.0.4."
+      "source": "Master QMS, §demo — test justification for 2.0.4."
     },
     {
       "n": 23,
       "ref": "2.0.5",
       "label": "Are critical or safety-relevant processes within the supplier’s own controlled scope?",
       "zone": "Z76",
-      "source": "Master QMS, §demo — justification de test pour 2.0.5."
+      "source": "Master QMS, §demo — test justification for 2.0.5."
     },
     {
       "n": 24,
       "ref": "2.0.6",
       "label": "Are any activities further subcontracted? If yes, are they controlled and monitored?",
       "zone": "Z80",
-      "source": "Master QMS, §demo — justification de test pour 2.0.6."
+      "source": "Master QMS, §demo — test justification for 2.0.6."
     },
     {
       "n": 25,
       "ref": "2.1.1",
       "label": "Is a current list or defined control method for significant suppliers/sub-suppliers maintained?",
       "zone": "Z84",
-      "source": "Master QMS, §demo — justification de test pour 2.1.1."
+      "source": "Master QMS, §demo — test justification for 2.1.1."
     },
     {
       "n": 26,
       "ref": "2.1.2",
       "label": "Are suppliers of safety/quality-critical items evaluated and approved before use?",
       "zone": "Z88",
-      "source": "Master QMS, §demo — justification de test pour 2.1.2."
+      "source": "Master QMS, §demo — test justification for 2.1.2."
     },
     {
       "n": 27,
       "ref": "2.1.3",
       "label": "Are changes to significant suppliers/sub-suppliers controlled and, where applicable, communicated?",
       "zone": "Z92",
-      "source": "Master QMS, §demo — justification de test pour 2.1.3."
+      "source": "Master QMS, §demo — test justification for 2.1.3."
     },
     {
       "n": 28,
       "ref": "2.1.4",
       "label": "Are outsourced/special processes subject to appropriate technical and quality controls?",
       "zone": "Z96",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 29,
       "ref": "2.2.1",
       "label": "Can the required release certificate or conformity documentation be supplied with the ordered item/service?",
       "zone": "Z100",
-      "source": "Master QMS, §demo — justification de test pour 2.2.1."
+      "source": "Master QMS, §demo — test justification for 2.2.1."
     },
     {
       "n": 30,
       "ref": "2.2.2",
       "label": "Where applicable, can EASA Form 1 or an accepted equivalent be provided?",
       "zone": "Z104",
-      "source": "Master QMS, §demo — justification de test pour 2.2.2."
+      "source": "Master QMS, §demo — test justification for 2.2.2."
     },
     {
       "n": 31,
       "ref": "2.2.3",
       "label": "Where applicable, can FAA Form 8130-3 or other accepted authority release documentation be provided?",
       "zone": "Z108",
-      "source": "Master QMS, §demo — justification de test pour 2.2.3."
+      "source": "Master QMS, §demo — test justification for 2.2.3."
     },
     {
       "n": 32,
       "ref": "2.2.4",
       "label": "Can a Certificate of Conformity / inspection certificate be provided where required?",
       "zone": "Z112",
-      "source": "Master QMS, §demo — justification de test pour 2.2.4."
+      "source": "Master QMS, §demo — test justification for 2.2.4."
     },
     {
       "n": 33,
       "ref": "2.2.5",
       "label": "Can material certificates in accordance with applicable specifications (e.g. EN 10204) be provided?",
       "zone": "Z116",
-      "source": "Master QMS, §demo — justification de test pour 2.2.5."
+      "source": "Master QMS, §demo — test justification for 2.2.5."
     },
     {
       "n": 34,
       "ref": "2.2.6",
       "label": "Is documentation traceable to the delivered part/material/service and purchase order?",
       "zone": "Z120",
-      "source": "Master QMS, §demo — justification de test pour 2.2.6."
+      "source": "Master QMS, §demo — test justification for 2.2.6."
     },
     {
       "n": 35,
       "ref": "3.0.1",
       "label": "Are facilities appropriate for the work performed and protected against relevant environmental conditions?",
       "zone": "Z124",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 36,
       "ref": "3.0.2",
       "label": "Are specialised work areas adequately segregated to prevent contamination or adverse effects on other work?",
       "zone": "Z128",
-      "source": "Master QMS, §demo — justification de test pour 3.0.2."
+      "source": "Master QMS, §demo — test justification for 3.0.2."
     },
     {
       "n": 37,
       "ref": "3.0.3",
       "label": "Are suitable areas available for inspection, documentation review and completion of work records?",
       "zone": "Z132",
-      "source": "Master QMS, §demo — justification de test pour 3.0.3."
+      "source": "Master QMS, §demo — test justification for 3.0.3."
     },
     {
       "n": 38,
       "ref": "3.0.4",
       "label": "Are lighting, temperature, humidity, cleanliness and other environmental conditions controlled where required?",
       "zone": "Z136",
-      "source": "Master QMS, §demo — justification de test pour 3.0.4."
+      "source": "Master QMS, §demo — test justification for 3.0.4."
     },
     {
       "n": 39,
       "ref": "3.0.5",
       "label": "Are facilities, equipment and materials adequately secured against damage, loss or unauthorised access?",
       "zone": "Z140",
-      "source": "Master QMS, §demo — justification de test pour 3.0.5."
+      "source": "Master QMS, §demo — test justification for 3.0.5."
     },
     {
       "n": 40,
       "ref": "3.0.6",
       "label": "Are serviceable and unserviceable items physically or otherwise clearly segregated?",
       "zone": "Z144",
-      "source": "Master QMS, §demo — justification de test pour 3.0.6."
+      "source": "Master QMS, §demo — test justification for 3.0.6."
     },
     {
       "n": 41,
       "ref": "4.0.1",
       "label": "Is a documented Quality Management / Quality Assurance system appropriate to the supplied scope implemented?",
       "zone": "Z148",
-      "source": "Master QMS, §demo — justification de test pour 4.0.1."
+      "source": "Master QMS, §demo — test justification for 4.0.1."
     },
     {
       "n": 42,
       "ref": "4.0.2",
       "label": "Is the current applicable quality manual/procedure set available to relevant personnel?",
       "zone": "Z152",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 43,
       "ref": "4.0.3",
       "label": "Is an independent internal audit/surveillance programme established and implemented?",
       "zone": "Z156",
-      "source": "Master QMS, §demo — justification de test pour 4.0.3."
+      "source": "Master QMS, §demo — test justification for 4.0.3."
     },
     {
       "n": 44,
       "ref": "4.0.4",
       "label": "Are audit findings recorded, assigned, corrected and followed up to effective closure?",
       "zone": "Z160",
-      "source": "Master QMS, §demo — justification de test pour 4.0.4."
+      "source": "Master QMS, §demo — test justification for 4.0.4."
     },
     {
       "n": 45,
       "ref": "4.0.5",
       "label": "Are customer, regulatory and contractual requirements incorporated into applicable procedures?",
       "zone": "Z164",
-      "source": "Master QMS, §demo — justification de test pour 4.0.5."
+      "source": "Master QMS, §demo — test justification for 4.0.5."
     },
     {
       "n": 46,
       "ref": "4.0.6",
       "label": "Are subcontracted activities controlled to ensure conformity with applicable requirements?",
       "zone": "Z168",
-      "source": "Master QMS, §demo — justification de test pour 4.0.6."
+      "source": "Master QMS, §demo — test justification for 4.0.6."
     },
     {
       "n": 47,
       "ref": "4.0.7",
       "label": "Is management responsibility for quality clearly assigned?",
       "zone": "Z171",
-      "source": "Master QMS, §demo — justification de test pour 4.0.7."
+      "source": "Master QMS, §demo — test justification for 4.0.7."
     },
     {
       "n": 48,
       "ref": "4.0.8",
       "label": "Are relevant quality records retained and protected for the required period?",
       "zone": "Z176",
-      "source": "Master QMS, §demo — justification de test pour 4.0.8."
+      "source": "Master QMS, §demo — test justification for 4.0.8."
     },
     {
       "n": 49,
       "ref": "4.1.1",
       "label": "Where applicable to the supplied aviation activity, is a documented safety management / risk-management process implemented?",
       "zone": "Z180",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 50,
       "ref": "4.1.2",
       "label": "Are safety hazards and risks associated with the supplied activity identified and controlled?",
       "zone": "Z184",
-      "source": "Master QMS, §demo — justification de test pour 4.1.2."
+      "source": "Master QMS, §demo — test justification for 4.1.2."
     },
     {
       "n": 51,
       "ref": "4.1.3",
       "label": "Is there an internal occurrence / incident reporting process?",
       "zone": "Z188",
-      "source": "Master QMS, §demo — justification de test pour 4.1.3."
+      "source": "Master QMS, §demo — test justification for 4.1.3."
     },
     {
       "n": 52,
       "ref": "4.1.4",
       "label": "Are personnel encouraged to report safety and quality concerns?",
       "zone": "Z192",
-      "source": "Master QMS, §demo — justification de test pour 4.1.4."
+      "source": "Master QMS, §demo — test justification for 4.1.4."
     },
     {
       "n": 53,
       "ref": "4.1.5",
       "label": "Are occurrences investigated and causes/contributing factors addressed to prevent recurrence?",
       "zone": "Z196",
-      "source": "Master QMS, §demo — justification de test pour 4.1.5."
+      "source": "Master QMS, §demo — test justification for 4.1.5."
     },
     {
       "n": 54,
       "ref": "4.1.6",
       "label": "Are safety/quality-related occurrences affecting DLHT or its products/services communicated without undue delay?",
       "zone": "Z200",
-      "source": "Master QMS, §demo — justification de test pour 4.1.6."
+      "source": "Master QMS, §demo — test justification for 4.1.6."
     },
     {
       "n": 55,
       "ref": "4.1.7",
       "label": "Where personnel work under DLHT's approval or contract (contracting or subcontracting), have they been trained on DLHT's internal occurrence/safety reporting system",
       "zone": "Z206",
-      "source": "Master QMS, §demo — justification de test pour 4.1.7."
+      "source": "Master QMS, §demo — test justification for 4.1.7."
     },
     {
       "n": 56,
       "ref": "4.2.1",
       "label": "Is contracting/subcontracting controlled by a documented procedure or defined management process?",
       "zone": "Z208",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 57,
       "ref": "4.2.2",
       "label": "Are contractors/subcontractors evaluated and approved before performing relevant work?",
       "zone": "Z212",
-      "source": "Master QMS, §demo — justification de test pour 4.2.2."
+      "source": "Master QMS, §demo — test justification for 4.2.2."
     },
     {
       "n": 58,
       "ref": "4.2.3",
       "label": "Are contracted/subcontracted activities clearly defined, including responsibilities, interfaces and acceptance criteria?",
       "zone": "Z216",
-      "source": "Master QMS, §demo — justification de test pour 4.2.3."
+      "source": "Master QMS, §demo — test justification for 4.2.3."
     },
     {
       "n": 59,
       "ref": "4.2.4",
       "label": "Does the supplier verify that contractor/subcontractor approvals/capabilities remain valid where applicable?",
       "zone": "Z220",
-      "source": "Master QMS, §demo — justification de test pour 4.2.4."
+      "source": "Master QMS, §demo — test justification for 4.2.4."
     },
     {
       "n": 60,
       "ref": "4.2.5",
       "label": "Are records of contractor/subcontractor evaluations, audits and corrective actions maintained?",
       "zone": "Z224",
-      "source": "Master QMS, §demo — justification de test pour 4.2.5."
+      "source": "Master QMS, §demo — test justification for 4.2.5."
     },
     {
       "n": 61,
       "ref": "4.2.6",
       "label": "Are DLHT and/or competent authority access rights supported where required by contract or applicable regulation?",
       "zone": "Z228",
-      "source": "Master QMS, §demo — justification de test pour 4.2.6."
+      "source": "Master QMS, §demo — test justification for 4.2.6."
     },
     {
       "n": 62,
       "ref": "5.0.1",
       "label": "Are chemicals, liquids, waste and other environmentally relevant materials handled and disposed of appropriately?",
       "zone": "Z232",
-      "source": "Master QMS, §demo — justification de test pour 5.0.1."
+      "source": "Master QMS, §demo — test justification for 5.0.1."
     },
     {
       "n": 63,
       "ref": "5.0.2",
       "label": "Are environmental and workplace controls appropriate to the activities performed?",
       "zone": "Z236",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 64,
       "ref": "5.0.3",
       "label": "Are special environmental conditions required for the work defined and controlled?",
       "zone": "Z240",
-      "source": "Master QMS, §demo — justification de test pour 5.0.3."
+      "source": "Master QMS, §demo — test justification for 5.0.3."
     },
     {
       "n": 65,
       "ref": "6.0.1",
       "label": "Are storage areas suitable for the type of articles/materials stored?",
       "zone": "Z244",
-      "source": "Master QMS, §demo — justification de test pour 6.0.1."
+      "source": "Master QMS, §demo — test justification for 6.0.1."
     },
     {
       "n": 66,
       "ref": "6.0.2",
       "label": "Are temperature, humidity, ventilation, cleanliness or other conditions controlled where required?",
       "zone": "Z248",
-      "source": "Master QMS, §demo — justification de test pour 6.0.2."
+      "source": "Master QMS, §demo — test justification for 6.0.2."
     },
     {
       "n": 67,
       "ref": "6.0.3",
       "label": "Are serviceable, unserviceable, rejected and quarantined items clearly segregated?",
       "zone": "Z252",
-      "source": "Master QMS, §demo — justification de test pour 6.0.3."
+      "source": "Master QMS, §demo — test justification for 6.0.3."
     },
     {
       "n": 68,
       "ref": "6.0.4",
       "label": "Is there a system for identifying and controlling shelf-life / life-limited items?",
       "zone": "Z256",
-      "source": "Master QMS, §demo — justification de test pour 6.0.4."
+      "source": "Master QMS, §demo — test justification for 6.0.4."
     },
     {
       "n": 69,
       "ref": "6.0.5",
       "label": "Is the expiry date or life limit clearly identified on applicable items?",
       "zone": "Z260",
-      "source": "Master QMS, §demo — justification de test pour 6.0.5."
+      "source": "Master QMS, §demo — test justification for 6.0.5."
     },
     {
       "n": 70,
       "ref": "6.0.6",
       "label": "Are articles protected from damage, contamination, deterioration and unauthorised access?",
       "zone": "Z264",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 71,
       "ref": "6.0.7",
       "label": "Are storage and preservation requirements defined for sensitive components/materials?",
       "zone": "Z268",
-      "source": "Master QMS, §demo — justification de test pour 6.0.7."
+      "source": "Master QMS, §demo — test justification for 6.0.7."
     },
     {
       "n": 72,
       "ref": "7.0.1",
       "label": "Is adequate competent personnel available for the scope and planned workload?",
       "zone": "Z272",
-      "source": "Master QMS, §demo — justification de test pour 7.0.1."
+      "source": "Master QMS, §demo — test justification for 7.0.1."
     },
     {
       "n": 73,
       "ref": "7.0.2",
       "label": "Are job descriptions / responsibilities defined for relevant functions?",
       "zone": "Z276",
-      "source": "Master QMS, §demo — justification de test pour 7.0.2."
+      "source": "Master QMS, §demo — test justification for 7.0.2."
     },
     {
       "n": 74,
       "ref": "7.0.3",
       "label": "Is competence assessed before personnel perform safety/quality-critical work?",
       "zone": "Z280",
-      "source": "Master QMS, §demo — justification de test pour 7.0.3."
+      "source": "Master QMS, §demo — test justification for 7.0.3."
     },
     {
       "n": 75,
       "ref": "7.0.4",
       "label": "Is initial and recurrent training provided and recorded as appropriate?",
       "zone": "Z284",
-      "source": "Master QMS, §demo — justification de test pour 7.0.4."
+      "source": "Master QMS, §demo — test justification for 7.0.4."
     },
     {
       "n": 76,
       "ref": "7.0.5",
       "label": "Are personnel trained in applicable internal procedures and work instructions?",
       "zone": "Z288",
-      "source": "Master QMS, §demo — justification de test pour 7.0.5."
+      "source": "Master QMS, §demo — test justification for 7.0.5."
     },
     {
       "n": 77,
       "ref": "7.0.6",
       "label": "Where maintenance is performed, are mechanics and certifying staff appropriately trained and authorised?",
       "zone": "Z292",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 78,
       "ref": "7.0.7",
       "label": "Where NDT or other specialised activities are performed, are personnel appropriately qualified?",
       "zone": "Z296",
-      "source": "Master QMS, §demo — justification de test pour 7.0.7."
+      "source": "Master QMS, §demo — test justification for 7.0.7."
     },
     {
       "n": 79,
       "ref": "7.0.8",
       "label": "Where Part-145 certification staff are involved, are authorisations, scope and limitations clearly defined?",
       "zone": "Z300",
-      "source": "Master QMS, §demo — justification de test pour 7.0.8."
+      "source": "Master QMS, §demo — test justification for 7.0.8."
     },
     {
       "n": 80,
       "ref": "7.0.9",
       "label": "Where applicable, is relevant human factors / safety training provided?",
       "zone": "Z304",
-      "source": "Master QMS, §demo — justification de test pour 7.0.9."
+      "source": "Master QMS, §demo — test justification for 7.0.9."
     },
     {
       "n": 81,
       "ref": "8.0.1",
       "label": "Are current work instructions / maintenance data available at the point of use?",
       "zone": "Z308",
-      "source": "Master QMS, §demo — justification de test pour 8.0.1."
+      "source": "Master QMS, §demo — test justification for 8.0.1."
     },
     {
       "n": 82,
       "ref": "8.0.2",
       "label": "Are work packages, job cards or equivalent records used to document performed work?",
       "zone": "Z312",
-      "source": "Master QMS, §demo — justification de test pour 8.0.2."
+      "source": "Master QMS, §demo — test justification for 8.0.2."
     },
     {
       "n": 83,
       "ref": "8.0.3",
       "label": "Are manufacturer or approved inspection standards referenced where applicable?",
       "zone": "Z316",
-      "source": "Master QMS, §demo — justification de test pour 8.0.3."
+      "source": "Master QMS, §demo — test justification for 8.0.3."
     },
     {
       "n": 84,
       "ref": "8.0.4",
       "label": "Are test and inspection results recorded and traceable to the work performed?",
       "zone": "Z320",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 85,
       "ref": "8.0.5",
       "label": "Are critical maintenance tasks identified and subject to appropriate control?",
       "zone": "Z324",
-      "source": "Master QMS, §demo — justification de test pour 8.0.5."
+      "source": "Master QMS, §demo — test justification for 8.0.5."
     },
     {
       "n": 86,
       "ref": "8.0.6",
       "label": "Where required, are independent inspections or equivalent error-capturing controls performed?",
       "zone": "Z328",
-      "source": "Master QMS, §demo — justification de test pour 8.0.6."
+      "source": "Master QMS, §demo — test justification for 8.0.6."
     },
     {
       "n": 87,
       "ref": "8.0.7",
       "label": "Are controls in place to minimise multiple errors, omissions and repeated errors?",
       "zone": "Z332",
-      "source": "Master QMS, §demo — justification de test pour 8.0.7."
+      "source": "Master QMS, §demo — test justification for 8.0.7."
     },
     {
       "n": 88,
       "ref": "8.0.8",
       "label": "Is a final inspection/general verification performed to ensure tools, equipment and extraneous items are removed before release?",
       "zone": "Z336",
-      "source": "Master QMS, §demo — justification de test pour 8.0.8."
+      "source": "Master QMS, §demo — test justification for 8.0.8."
     },
     {
       "n": 89,
       "ref": "9.0.1",
       "label": "Is a current approved supplier / source control list maintained where applicable?",
       "zone": "Z340",
-      "source": "Master QMS, §demo — justification de test pour 9.0.1."
+      "source": "Master QMS, §demo — test justification for 9.0.1."
     },
     {
       "n": 90,
       "ref": "9.0.2",
       "label": "Are incoming items appropriately inspected and segregated from items awaiting inspection/acceptance?",
       "zone": "Z344",
-      "source": "Master QMS, §demo — justification de test pour 9.0.2."
+      "source": "Master QMS, §demo — test justification for 9.0.2."
     },
     {
       "n": 91,
       "ref": "9.0.3",
       "label": "Are age-controlled items checked for manufacture date, shelf life and/or expiry date?",
       "zone": "Z348",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 92,
       "ref": "9.0.4",
       "label": "Are components/materials classified and segregated according to their status?",
       "zone": "Z352",
-      "source": "Master QMS, §demo — justification de test pour 9.0.4."
+      "source": "Master QMS, §demo — test justification for 9.0.4."
     },
     {
       "n": 93,
       "ref": "9.0.5",
       "label": "Are raw materials and consumables traceable to the applicable specification and source?",
       "zone": "Z356",
-      "source": "Master QMS, §demo — justification de test pour 9.0.5."
+      "source": "Master QMS, §demo — test justification for 9.0.5."
     },
     {
       "n": 94,
       "ref": "9.0.6",
       "label": "Are conformity/release documents clearly linked to the supplied item, batch or serial number where applicable?",
       "zone": "Z360",
-      "source": "Master QMS, §demo — justification de test pour 9.0.6."
+      "source": "Master QMS, §demo — test justification for 9.0.6."
     },
     {
       "n": 95,
       "ref": "9.0.7",
       "label": "Are parts/materials verified as eligible for the intended application before release/supply?",
       "zone": "Z364",
-      "source": "Master QMS, §demo — justification de test pour 9.0.7."
+      "source": "Master QMS, §demo — test justification for 9.0.7."
     },
     {
       "n": 96,
       "ref": "9.0.8",
       "label": "Are alternate part numbers only supplied where interchangeability/equivalence is demonstrated and accepted?",
       "zone": "Z368",
-      "source": "Master QMS, §demo — justification de test pour 9.0.8."
+      "source": "Master QMS, §demo — test justification for 9.0.8."
     },
     {
       "n": 97,
       "ref": "9.0.9",
       "label": "Are unsalvageable/rejected items controlled to prevent unintended re-entry into the supply chain?",
       "zone": "Z372",
-      "source": "Master QMS, §demo — justification de test pour 9.0.9."
+      "source": "Master QMS, §demo — test justification for 9.0.9."
     },
     {
       "n": 98,
       "ref": "9.0.10",
       "label": "Are parts/materials re-inspected before shipment where required by the supplier’s procedures or contract?",
       "zone": "Z376",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 99,
       "ref": "9.0.11",
       "label": "Is full traceability maintained through receiving, processing, storage and delivery?",
       "zone": "Z380",
-      "source": "Master QMS, §demo — justification de test pour 9.0.11."
+      "source": "Master QMS, §demo — test justification for 9.0.11."
     },
     {
       "n": 100,
       "ref": "9.0.12",
       "label": "Are electrostatic sensitive devices (ESD) identified, packaged and handled in accordance with applicable ESD-protection procedures?",
       "zone": "Z384",
-      "source": "Master QMS, §demo — justification de test pour 9.0.12."
+      "source": "Master QMS, §demo — test justification for 9.0.12."
     },
     {
       "n": 101,
       "ref": "9.0.13",
       "label": "Are components/materials packed and shipped to protect them from damage and deterioration, including compliance with applicable dangerous-goods regulations...",
       "zone": "Z388",
-      "source": "Master QMS, §demo — justification de test pour 9.0.13."
+      "source": "Master QMS, §demo — test justification for 9.0.13."
     },
     {
       "n": 102,
       "ref": "9.0.14",
       "label": "Is there a documented procedure for detecting and reporting Suspected Unapproved Parts (SUP)?",
       "zone": "Z392",
-      "source": "Master QMS, §demo — justification de test pour 9.0.14."
+      "source": "Master QMS, §demo — test justification for 9.0.14."
     },
     {
       "n": 103,
       "ref": "9.0.15",
       "label": "Where batches/lots are split or redistributed, is this controlled and are the related certificates/traceability documents maintained for each resulting batch?",
       "zone": "Z396",
-      "source": "Master QMS, §demo — justification de test pour 9.0.15."
+      "source": "Master QMS, §demo — test justification for 9.0.15."
     },
     {
       "n": 104,
       "ref": "9.0.16",
       "label": "Are unsalvageable components mutilated, marked or otherwise controlled in accordance with applicable regulations to prevent unintended re-entry into service?",
       "zone": "Z400",
-      "source": "Master QMS, §demo — justification de test pour 9.0.16."
+      "source": "Master QMS, §demo — test justification for 9.0.16."
     },
     {
       "n": 105,
       "ref": "9.0.17",
       "label": "Is there a procedure to notify purchasers/customers if a component/material already shipped is later found not to conform...",
       "zone": "Z404",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 106,
       "ref": "9.0.18",
       "label": "Is there a recall control procedure to trace and, if necessary, recall components/materials already shipped?",
       "zone": "Z408",
-      "source": "Master QMS, §demo — justification de test pour 9.0.18."
+      "source": "Master QMS, §demo — test justification for 9.0.18."
     },
     {
       "n": 107,
       "ref": "10.0.1",
       "label": "Are the tools and equipment necessary for the supplied scope available and suitable?",
       "zone": "Z412",
-      "source": "Master QMS, §demo — justification de test pour 10.0.1."
+      "source": "Master QMS, §demo — test justification for 10.0.1."
     },
     {
       "n": 108,
       "ref": "10.0.2",
       "label": "Are tools/equipment requiring calibration or inspection identified and controlled in a register?",
       "zone": "Z416",
-      "source": "Master QMS, §demo — justification de test pour 10.0.2."
+      "source": "Master QMS, §demo — test justification for 10.0.2."
     },
     {
       "n": 109,
       "ref": "10.0.3",
       "label": "Are calibration/inspection intervals defined and controlled?",
       "zone": "Z420",
-      "source": "Master QMS, §demo — justification de test pour 10.0.3."
+      "source": "Master QMS, §demo — test justification for 10.0.3."
     },
     {
       "n": 110,
       "ref": "10.0.4",
       "label": "Are calibration standards traceable to recognised standards and suitable for the intended measurement?",
       "zone": "Z424",
-      "source": "Master QMS, §demo — justification de test pour 10.0.4."
+      "source": "Master QMS, §demo — test justification for 10.0.4."
     },
     {
       "n": 111,
       "ref": "10.0.5",
       "label": "Are tools/equipment labelled with calibration or inspection status and due date where applicable?",
       "zone": "Z428",
-      "source": "Master QMS, §demo — justification de test pour 10.0.5."
+      "source": "Master QMS, §demo — test justification for 10.0.5."
     },
     {
       "n": 112,
       "ref": "10.0.6",
       "label": "Is there a process to prevent expired, damaged or unserviceable tools/equipment from being used?",
       "zone": "Z432",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 113,
       "ref": "10.0.7",
       "label": "Are calibration certificates retained and traceable to the equipment identification?",
       "zone": "Z436",
-      "source": "Master QMS, §demo — justification de test pour 10.0.7."
+      "source": "Master QMS, §demo — test justification for 10.0.7."
     },
     {
       "n": 114,
       "ref": "11.0.1",
       "label": "Are current applicable technical data, specifications, drawings or maintenance instructions established and maintained?",
       "zone": "Z440",
-      "source": "Master QMS, §demo — justification de test pour 11.0.1."
+      "source": "Master QMS, §demo — test justification for 11.0.1."
     },
     {
       "n": 115,
       "ref": "11.0.2",
       "label": "Is technical data properly identified and available to relevant personnel?",
       "zone": "Z444",
-      "source": "Master QMS, §demo — justification de test pour 11.0.2."
+      "source": "Master QMS, §demo — test justification for 11.0.2."
     },
     {
       "n": 116,
       "ref": "11.0.3",
       "label": "Is revision status controlled to prevent use of obsolete data?",
       "zone": "Z448",
-      "source": "Master QMS, §demo — justification de test pour 11.0.3."
+      "source": "Master QMS, §demo — test justification for 11.0.3."
     },
     {
       "n": 117,
       "ref": "11.0.4",
       "label": "Are working copies controlled and updated when revisions are issued?",
       "zone": "Z452",
-      "source": "Master QMS, §demo — justification de test pour 11.0.4."
+      "source": "Master QMS, §demo — test justification for 11.0.4."
     },
     {
       "n": 118,
       "ref": "11.0.5",
       "label": "Is inaccurate, incomplete or ambiguous technical information identified and communicated to the appropriate source?",
       "zone": "Z456",
-      "source": "Master QMS, §demo — justification de test pour 11.0.5."
+      "source": "Master QMS, §demo — test justification for 11.0.5."
     },
     {
       "n": 119,
       "ref": "11.0.6",
       "label": "Are records and certificates legible, complete and protected against unauthorised alteration?",
       "zone": "Z460",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 120,
       "ref": "11.0.7",
       "label": "Is access to current, up-to-date applicable regulations, specifications and standards (including component handling/storage data) maintained for the supplied scope?",
       "zone": "Z464",
-      "source": "Master QMS, §demo — justification de test pour 11.0.7."
+      "source": "Master QMS, §demo — test justification for 11.0.7."
     },
     {
       "n": 121,
       "ref": "12.0.1",
       "label": "Where maintenance is performed, are release-to-service documents issued only by appropriately authorised personnel?",
       "zone": "Z468",
-      "source": "Master QMS, §demo — justification de test pour 12.0.1."
+      "source": "Master QMS, §demo — test justification for 12.0.1."
     },
     {
       "n": 122,
       "ref": "12.0.2",
       "label": "Where applicable, is EASA Form 1 or another accepted release certificate issued in accordance with the applicable procedure?",
       "zone": "Z472",
-      "source": "Master QMS, §demo — justification de test pour 12.0.2."
+      "source": "Master QMS, §demo — test justification for 12.0.2."
     },
     {
       "n": 123,
       "ref": "12.0.3",
       "label": "Are release statements and certification references complete and correctly used?",
       "zone": "Z476",
-      "source": "Master QMS, §demo — justification de test pour 12.0.3."
+      "source": "Master QMS, §demo — test justification for 12.0.3."
     },
     {
       "n": 124,
       "ref": "12.0.4",
       "label": "Are records retained to demonstrate conformity and completion of the supplied work/service?",
       "zone": "Z480",
-      "source": "Master QMS, §demo — justification de test pour 12.0.4."
+      "source": "Master QMS, §demo — test justification for 12.0.4."
     },
     {
       "n": 125,
       "ref": "12.0.5",
       "label": "Are records protected from damage, alteration, loss and unauthorised access?",
       "zone": "Z484",
-      "source": "Master QMS, §demo — justification de test pour 12.0.5."
+      "source": "Master QMS, §demo — test justification for 12.0.5."
     },
     {
       "n": 126,
       "ref": "12.0.6",
       "label": "Where electronic records are used, are appropriate access controls and backups implemented?",
       "zone": "Z488",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 127,
       "ref": "12.0.7",
       "label": "Can relevant records be made available to DLHT and/or competent authorities when required?",
       "zone": "Z492",
-      "source": "Master QMS, §demo — justification de test pour 12.0.7."
+      "source": "Master QMS, §demo — test justification for 12.0.7."
     },
     {
       "n": 128,
       "ref": "13.0.1",
       "label": "Is there a process to identify and control changes affecting the approved supply/service?",
       "zone": "Z496",
-      "source": "Master QMS, §demo — justification de test pour 13.0.1."
+      "source": "Master QMS, §demo — test justification for 13.0.1."
     },
     {
       "n": 129,
       "ref": "13.0.2",
       "label": "Will changes to relevant approvals, certifications, scope or significant processes be notified to DLHT without undue delay?",
       "zone": "Z500",
-      "source": "Master QMS, §demo — justification de test pour 13.0.2."
+      "source": "Master QMS, §demo — test justification for 13.0.2."
     },
     {
       "n": 130,
       "ref": "13.0.3",
       "label": "Will relocation, ownership/management changes or significant organisational changes be communicated where relevant?",
       "zone": "Z504",
-      "source": "Master QMS, §demo — justification de test pour 13.0.3."
+      "source": "Master QMS, §demo — test justification for 13.0.3."
     },
     {
       "n": 131,
       "ref": "13.0.4",
       "label": "Will significant quality, safety, delivery or conformity issues affecting DLHT be communicated promptly?",
       "zone": "Z508",
-      "source": "Master QMS, §demo — justification de test pour 13.0.4."
+      "source": "Master QMS, §demo — test justification for 13.0.4."
     },
     {
       "n": 132,
       "ref": "13.0.5",
       "label": "Will suspension, limitation, expiry or withdrawal of a relevant approval/certification be communicated immediately?",
       "zone": "Z512",
-      "source": "Master QMS, §demo — justification de test pour 13.0.5."
+      "source": "Master QMS, §demo — test justification for 13.0.5."
     },
     {
       "n": 133,
       "ref": "14",
       "label": "Name:",
       "zone": "Z515",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 134,
       "ref": "14",
       "label": "Position / Title:",
       "zone": "Z516",
-      "source": "Master QMS, §demo — justification de test pour 14."
+      "source": "Master QMS, §demo — test justification for 14."
     },
     {
       "n": 135,
       "ref": "14",
       "label": "Telephone / E-mail:",
       "zone": "Z517",
-      "source": "Master QMS, §demo — justification de test pour 14."
+      "source": "Master QMS, §demo — test justification for 14."
     },
     {
       "n": 136,
       "ref": "14",
       "label": "Signature:",
       "zone": "Z518",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 137,
       "ref": "14",
       "label": "Date:",
       "zone": "Z519",
-      "source": "Master QMS, §demo — justification de test pour 14."
+      "source": "Master QMS, §demo — test justification for 14."
     },
     {
       "n": 138,
       "ref": "15",
       "label": "Remarks / Additional Information / Supporting Evidence",
       "zone": "Z521",
-      "source": "Master QMS, §demo — justification de test pour 15."
+      "source": "Master QMS, §demo — test justification for 15."
     },
     {
       "n": 139,
       "ref": "16",
       "label": "Completed by (Name):",
       "zone": "Z522",
-      "source": "Master QMS, §demo — justification de test pour 16."
+      "source": "Master QMS, §demo — test justification for 16."
     },
     {
       "n": 140,
       "ref": "16",
       "label": "Position / Title:",
       "zone": "Z523",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 141,
       "ref": "16",
       "label": "Telephone:",
       "zone": "Z524",
-      "source": "Master QMS, §demo — justification de test pour 16."
+      "source": "Master QMS, §demo — test justification for 16."
     },
     {
       "n": 142,
       "ref": "16",
       "label": "E-mail:",
       "zone": "Z525",
-      "source": "Master QMS, §demo — justification de test pour 16."
+      "source": "Master QMS, §demo — test justification for 16."
     },
     {
       "n": 143,
       "ref": "16",
       "label": "Signature:",
       "zone": "Z526",
-      "source": "Non trouvé dans la base."
+      "source": "Not found in the knowledge base."
     },
     {
       "n": 144,
       "ref": "16",
       "label": "Date:",
       "zone": "Z527",
-      "source": "Master QMS, §demo — justification de test pour 16."
+      "source": "Master QMS, §demo — test justification for 16."
     }
   ]
 }

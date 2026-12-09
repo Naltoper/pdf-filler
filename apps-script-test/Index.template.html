@@ -292,15 +292,17 @@
     .rail-head { margin: 0; padding: 12px 14px 8px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
     .rail-current { display: grid; gap: 8px; margin: 0 10px 8px; padding: 12px; background: #e5f6fc; border-radius: 12px; }
     .rail-current-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
-    .rail-current-head p { margin: 0; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; color: var(--ink); }
     .rail-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 10px 14px; }
     .rail-row > div { min-width: 0; }
-    .rail-row > div > p:first-child {
+    .rail-title, .rail-current-head .rail-title {
       margin: 0;
-      font-size: 13px;
-      line-height: 1.35;
+      font-size: 17px;
+      font-weight: 700;
+      line-height: 1.3;
       overflow-wrap: anywhere;
+      color: var(--ink);
     }
+    .rail-upcoming .rail-title { color: var(--ink); }
     .rail-row .meta, .rail-current .meta {
       margin: 0;
       color: var(--muted);
@@ -416,7 +418,7 @@
     .sources-status.is-ok { border-left-color: var(--ok); }
     .rail-upcoming:hover, .rail-row.is-looking { background: #e5f6fc; }
     .rail-done { cursor: pointer; }
-    .rail-row.is-refused p:first-child { color: var(--bad); text-decoration: line-through; }
+    .rail-row.is-refused .rail-title { color: var(--bad); text-decoration: line-through; }
     .rail-empty { margin: 0; padding: 8px 14px 14px; color: var(--muted); font-size: 13px; }
     .marks { display: flex; gap: 8px; }
     .marks button, .marks button:hover {
@@ -1693,7 +1695,8 @@ ___RUN___
       caption.className = "source-caption";
       caption.textContent = "Source";
       var body = document.createElement("p");
-      body.className = src === "Non trouvé dans la base." ? "source-text is-missing" : "source-text";
+      var missing = src === "Not found in the knowledge base." || src === "Non trouvé dans la base.";
+      body.className = missing ? "source-text is-missing" : "source-text";
       body.textContent = src;
       block.appendChild(caption);
       block.appendChild(body);
@@ -1702,6 +1705,7 @@ ___RUN___
     function itemText(item) {
       var text = document.createElement("div");
       var main = document.createElement("p");
+      main.className = "rail-title";
       main.textContent = item.kind === "check" ? "Checked box" : item.text;
       var meta = document.createElement("p");
       meta.className = "meta";
@@ -1767,6 +1771,7 @@ ___RUN___
             var head = document.createElement("div");
             head.className = "rail-current-head";
             var value = document.createElement("p");
+            value.className = "rail-title";
             value.textContent = item.kind === "check" ? "Checked box" : item.text;
             head.appendChild(value);
             head.appendChild(choiceButtons(item.zone));
