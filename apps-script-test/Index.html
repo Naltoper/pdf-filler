@@ -3640,11 +3640,17 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     var btnValid = actionButton("Download validated PDF");
     var btnReview = actionButton("Download decision review");
     var btnFull = actionButton("Download full fill");
+    var btnAcceptAll = actionButton("Accept all remaining");
+    var btnRefuseAll = actionButton("Refuse all remaining");
     var btnResetChoices = actionButton("Reset all choices");
+    btnAcceptAll.className = "ghost";
+    btnRefuseAll.className = "ghost";
     btnResetChoices.className = "ghost";
     actions.appendChild(btnValid);
     actions.appendChild(btnReview);
     actions.appendChild(btnFull);
+    actions.appendChild(btnAcceptAll);
+    actions.appendChild(btnRefuseAll);
     actions.appendChild(btnResetChoices);
     var barLeft = document.createElement("div");
     barLeft.className = "review-bar-left";
@@ -3751,6 +3757,8 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       count.textContent = writtenCount
         ? pending.length + " to review · " + accepted + " accepted · " + refused + " refused"
         : "No written answer to review.";
+      btnAcceptAll.disabled = !pending.length;
+      btnRefuseAll.disabled = !pending.length;
       rail.innerHTML = "";
       var queueTitle = document.createElement("h3");
       queueTitle.className = "rail-head";
@@ -3834,7 +3842,7 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       paintRail();
       paintHighlight();
     }
-    function paintHighlight() {
+    function paintHighlight(opts) {
       var current = currentItem();
       var zone = lookId || (current ? current.zone : "");
       var layers = root.querySelectorAll(".zone-layer");
@@ -3850,6 +3858,7 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       var layer = zone ? root.querySelector('.zone-layer[data-zone="' + zone + '"]') : null;
       if (!layer || zone === shownZone) return;
       shownZone = zone;
+      if (opts && opts.scroll === false) return;
       if (layer.scrollIntoView) layer.scrollIntoView({block: "center", behavior: "smooth"});
     }
     function setDecision(zone, next) {
@@ -3861,6 +3870,20 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       if (workIndex >= pending.length) workIndex = Math.max(0, pending.length - 1);
       paintRail();
       paintHighlight();
+    }
+    function decideAllRemaining(next) {
+      var pending = pendingItems();
+      if (!pending.length) return;
+      pending.forEach(function (item) { decisions[item.zone] = next; });
+      saveDecisions(mapId, decisions);
+      lookId = null;
+      shownZone = null;
+      workIndex = 0;
+      paintRail();
+      paintHighlight({scroll: false});
+      status.textContent = next === "accepted"
+        ? "Accepted all remaining answers (" + pending.length + ")."
+        : "Refused all remaining answers (" + pending.length + ").";
     }
     function typingTarget(el) {
       if (!el) return false;
@@ -3932,7 +3955,7 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     }
     window.__paintReviewRail = function () {
       paintRail();
-      paintHighlight();
+      paintHighlight({scroll: false});
     };
     function downloadBuilt(field, name) {
       status.textContent = "Building the PDF…";
@@ -3955,11 +3978,19 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     btnValid.onclick = function () { downloadBuilt("filled", session.stem + "-validated.pdf"); };
     btnReview.onclick = function () { downloadBuilt("review", session.stem + "-decision-review.pdf"); };
     btnFull.onclick = function () { saveBlob(session.filled, session.stem + "-filled.pdf", "application/pdf"); };
+    btnAcceptAll.onclick = function () { decideAllRemaining("accepted"); };
+    btnRefuseAll.onclick = function () {
+      var pending = pendingItems();
+      if (!pending.length) return;
+      if (!window.confirm("Refuse all " + pending.length + " remaining answer(s)?")) return;
+      decideAllRemaining("refused");
+    };
     btnResetChoices.onclick = function () { resetAllChoices(); };
     paintRail();
-    if (root.scrollIntoView) root.scrollIntoView({block: "start", behavior: "smooth"});
     if (!items.length || typeof pdfjsLib === "undefined") return;
-    renderReviewPages(pages, session.filled, items).then(paintHighlight).catch(function (err) {
+    renderReviewPages(pages, session.filled, items).then(function () {
+      paintHighlight({scroll: false});
+    }).catch(function (err) {
       pages.textContent = "Preview failed: " + (err && err.message ? err.message : err);
     });
   };
