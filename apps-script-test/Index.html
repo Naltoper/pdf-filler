@@ -697,6 +697,7 @@ function answersZoneMap(data) {
 }
 function clearSourcesState() {
   window.__fillSources = null;
+  window.__lastSourcesBody = "";
   cacheDel("sources");
   setSourcesBox("");
   setSourcesStatus("Optional. Paste after the answers if you have a sources reply.");
@@ -790,6 +791,7 @@ function restoreCache() {
     if (all.answers && !window.__fillAnswers) {
       var answersText = textOf(all.answers);
       window.__fillAnswers = {file: new File([answersText], all.answers.name, {type: "application/json"}), text: answersText};
+      window.__lastAnswersBody = answersText;
       setAnswersBox(answersText);
     }
     if (all.sources && !window.__fillSources) {
@@ -798,6 +800,7 @@ function restoreCache() {
         var sourcesParsed = JSON.parse(extractJsonText(sourcesText));
         var mapped = mapSourcesDoc(sourcesParsed, answersData());
         rememberSources(sourcesText, all.sources.name, mapped);
+        window.__lastSourcesBody = extractJsonText(sourcesText);
         setSourcesBox(sourcesText);
         if (mapped.warnings.length) setSourcesStatus(mapped.warnings[0], "warn");
         else if (mapped.count) setSourcesStatus(mapped.count + " source(s) restored.", "ok");
@@ -853,6 +856,8 @@ function clearPage() {
   window.__fillZones = null;
   window.__fillAnswers = null;
   window.__fillSources = null;
+  window.__lastAnswersBody = "";
+  window.__lastSourcesBody = "";
   window.__paintReviewRail = null;
   if (window.__reviewKeyHandler) {
     document.removeEventListener("keydown", window.__reviewKeyHandler);
@@ -3441,10 +3446,14 @@ if (typeof module === "object" && module.exports) module.exports = Run;
   window.acceptPastedAnswers = function (raw) {
     var trimmed = String(raw || "").trim();
     if (!trimmed) {
-      if (!window.__fillAnswers) return;
+      window.__lastAnswersBody = "";
+      if (!window.__fillAnswers) {
+        status.textContent = "Ready. Paste the @pdf-survey-answer reply.";
+        return;
+      }
       window.__fillAnswers = null;
       cacheDel("answers");
-      status.textContent = window.__fillPdf && window.__fillZones ? "Ready. Paste the @pdf-survey-answer reply." : "Ready. Paste the @pdf-survey-answer reply.";
+      status.textContent = "Ready. Paste the @pdf-survey-answer reply.";
       if (window.__fillSources && window.__fillSources.text) {
         try {
           var remapped = mapSourcesDoc(JSON.parse(extractJsonText(window.__fillSources.text)), null);
@@ -3473,7 +3482,8 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       status.textContent = "The answers list is empty.";
       return;
     }
-    if (window.__fillAnswers && window.__fillAnswers.text === body) return;
+    if (window.__fillAnswers && window.__fillAnswers.text === body && window.__lastAnswersBody === body) return;
+    window.__lastAnswersBody = body;
     rememberAnswers(body, "answers.json");
     if (window.__fillSources && window.__fillSources.text) {
       try {
@@ -3488,6 +3498,7 @@ if (typeof module === "object" && module.exports) module.exports = Run;
   window.acceptPastedSources = function (raw) {
     var trimmed = String(raw || "").trim();
     if (!trimmed) {
+      window.__lastSourcesBody = "";
       if (!window.__fillSources) {
         setSourcesStatus("Optional. Paste after the answers if you have a sources reply.");
         return;
@@ -3521,10 +3532,12 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       return;
     }
     if (window.__fillSources && window.__fillSources.text === body &&
+        window.__lastSourcesBody === body &&
         JSON.stringify(window.__fillSources.byN) === JSON.stringify(mapped.byN)) {
       refreshReviewSources();
       return;
     }
+    window.__lastSourcesBody = body;
     rememberSources(body, "sources.json", mapped);
     if (mapped.warnings.length) {
       setSourcesStatus(mapped.warnings[0] + (mapped.count ? " Showing " + mapped.count + " source(s)." : ""), "warn");
@@ -3538,6 +3551,12 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     answersBox.addEventListener("input", function () {
       if (window.__settingPaste) return;
       clearTimeout(window.__pasteTimer);
+      var value = answersBox.value;
+      // Apply clears immediately so a fast re-paste cannot cancel the reset.
+      if (!String(value || "").trim()) {
+        window.acceptPastedAnswers(value);
+        return;
+      }
       window.__pasteTimer = setTimeout(function () { window.acceptPastedAnswers(answersBox.value); }, 200);
     });
   }
@@ -3546,6 +3565,12 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     sourcesBox.addEventListener("input", function () {
       if (window.__settingSourcesPaste) return;
       clearTimeout(window.__sourcesPasteTimer);
+      var value = sourcesBox.value;
+      // Apply clears immediately so a fast re-paste cannot cancel the reset.
+      if (!String(value || "").trim()) {
+        window.acceptPastedSources(value);
+        return;
+      }
       window.__sourcesPasteTimer = setTimeout(function () { window.acceptPastedSources(sourcesBox.value); }, 200);
     });
   }
