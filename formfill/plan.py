@@ -75,12 +75,15 @@ def build_plan(zmap, data, fit=None):
 
 
 def _unused(zones, taken):
-    """Empty text zones nobody answered. 'any' cells sharing their row with other 'any' cells are choice
-    columns: leaving them unticked is normal."""
+    """Zones nobody answered, including unticked checkboxes (yellow in review).
+
+    'any' cells sharing their row with other 'any' cells are choice columns:
+    leaving those peer cells blank is normal, so they stay out of unused.
+    """
     any_rects = [(z["id"], z["page"], z["rect"]) for z in zones if z["kind"] == "any" and z.get("page")]
     out = []
     for z in zones:
-        if z["id"] in taken or z["kind"] == "check" or z.get("prefilled"):
+        if z["id"] in taken or z.get("prefilled"):
             continue
         if z["kind"] == "any" and z.get("page"):
             y0, y1 = z["rect"][1], z["rect"][3]
