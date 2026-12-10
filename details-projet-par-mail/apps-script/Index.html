@@ -161,6 +161,7 @@
         </div>
 
         <div class="toolbar-right">
+          <button type="button" id="btnGridEdit" class="btn btn-tonal btn-sm" style="display:none;" onclick="toggleGridEdit()">Edit table</button>
           <select id="metricSelect" class="filter-select metric-select" onchange="applyFiltersAndRender()">
             <option value="TOTAL_BUDGET">k€ View: Total Budget (OPEX + CAPEX)</option>
             <option value="OPEX">k€ View: OPEX only</option>
@@ -176,6 +177,10 @@
 
       <!-- MAIN DATA TABLE -->
       <section class="canvas-table-card">
+        <div id="gridEditBar" class="grid-edit-bar" style="display:none;">
+          <span>Table edit — Enter moves down, Shift+Enter up, Tab moves across. Filters and the k€ view stay active.</span>
+          <span id="gridEditStatus" class="grid-edit-status"></span>
+        </div>
         <div class="table-scroll">
           <table class="data-table" id="projectsTable">
             <thead id="tableHead"></thead>
@@ -400,6 +405,11 @@
       filteredRows: [],
       sort: { key: 'ID', dir: 'asc' },
       searchTimer: null,
+      gridEdit: false,
+      gridSeq: 0,
+      gridInflight: 0,
+      gridPending: {},
+      gridQueues: null,
 
       modal: {
         isOpen: false,
@@ -425,6 +435,13 @@
       else if (document.getElementById('adminOverlay').classList.contains('is-open')) closeAdminModal();
       else if (STATE.modal.isOpen) closeProjectOverlay();
     });
+    (function bindLiveGridEdit() {
+      const body = document.getElementById('tableBody');
+      if (!body || body.dataset.gridBound) return;
+      body.dataset.gridBound = '1';
+      body.addEventListener('keydown', onTableGridKeyDown);
+      body.addEventListener('focusout', onTableGridFocusOut);
+    })();
 
     function callServer(fnName, payload) {
       return new Promise((resolve, reject) => {
@@ -1248,24 +1265,74 @@
       return new Date().getFullYear();
     }
 
-    function computeRowYearAmount(rowValues, schema, year, metricMode) {
-      let sum = 0, hasAny = false;
-      const yearCols = (STATE.finColsByYear && STATE.finColsByYear[year]) || [];
+    function yearMetricColumns(finColsByYear, year, metricMode) {
+      const yearCols = (finColsByYear && finColsByYear[year]) || [];
+      const matches = [];
       for (let i = 0; i < yearCols.length; i++) {
         const col = yearCols[i];
+        const metric = col.finMetric;
         const match = metricMode === 'TOTAL_BUDGET'
-          ? (col.finMetric === 'OPEX' || col.finMetric === 'CAPEX_SDP' || col.finMetric === 'CAPEX_IM')
-          : (metricMode === 'CAPEX_ALL' ? (col.finMetric === 'CAPEX_SDP' || col.finMetric === 'CAPEX_IM') : col.finMetric === metricMode);
+          ? (metric === 'OPEX' || metric === 'CAPEX_SDP' || metric === 'CAPEX_IM')
+          : (metricMode === 'CAPEX_ALL' ? (metric === 'CAPEX_SDP' || metric === 'CAPEX_IM') : metric === metricMode);
+        if (match) matches.push(col);
+      }
+      return matches;
+    }
 
-        if (match) {
-          const raw = rowValues[col.idx];
-          if (raw !== '' && raw !== null && raw !== undefined) {
-            const num = typeof raw === 'number' ? raw : Number(String(raw).replace(/[\s\u00A0\u202F]/g, '').replace(',', '.'));
-            if (!isNaN(num)) { sum += num; hasAny = true; }
-          }
+    function editableYearColumn(finColsByYear, year, metricMode) {
+      const matches = yearMetricColumns(finColsByYear, year, metricMode);
+      return matches.length === 1 ? matches[0] : null;
+    }
+
+    function computeRowYearAmount(rowValues, schema, year, metricMode) {
+      let sum = 0, hasAny = false;
+      const matches = yearMetricColumns(STATE.finColsByYear, year, metricMode);
+      for (let i = 0; i < matches.length; i++) {
+        const raw = rowValues[matches[i].idx];
+        if (raw !== '' && raw !== null && raw !== undefined) {
+          const num = typeof raw === 'number' ? raw : Number(String(raw).replace(/[\s\u00A0\u202F]/g, '').replace(',', '.'));
+          if (!isNaN(num)) { sum += num; hasAny = true; }
         }
       }
       return { val: sum, hasAny };
+    }
+
+    function findNextGridTarget(cells, r, c, dRow, dCol) {
+      if (!cells.length) return null;
+      if (dRow !== 0 && dCol === 0) {
+        const step = dRow > 0 ? 1 : -1;
+        let maxR = cells[0].r, minR = cells[0].r;
+        for (let i = 1; i < cells.length; i++) {
+          if (cells[i].r > maxR) maxR = cells[i].r;
+          if (cells[i].r < minR) minR = cells[i].r;
+        }
+        for (let rr = r + step; rr >= minR && rr <= maxR; rr += step) {
+          for (let i = 0; i < cells.length; i++) {
+            if (cells[i].r === rr && cells[i].c === c) return cells[i];
+          }
+        }
+        return null;
+      }
+      if (dCol === 0) return null;
+      const same = [];
+      for (let i = 0; i < cells.length; i++) if (cells[i].r === r) same.push(cells[i]);
+      same.sort((a, b) => a.c - b.c);
+      let idx = -1;
+      for (let i = 0; i < same.length; i++) if (same[i].c === c) idx = i;
+      const ni = idx + dCol;
+      if (ni >= 0 && ni < same.length) return same[ni];
+      let best = null;
+      for (let i = 0; i < cells.length; i++) {
+        const cell = cells[i];
+        if (dCol > 0) {
+          if (cell.r <= r) continue;
+          if (!best || cell.r < best.r || (cell.r === best.r && cell.c < best.c)) best = cell;
+        } else {
+          if (cell.r >= r) continue;
+          if (!best || cell.r > best.r || (cell.r === best.r && cell.c > best.c)) best = cell;
+        }
+      }
+      return best;
     }
 
     function renderTableHeader() {
@@ -1303,22 +1370,56 @@
       applyFiltersAndRender();
     }
 
+    function readTableFilters() {
+      return {
+        q: document.getElementById('searchInput').value.trim().toLowerCase(),
+        fType: document.getElementById('filterType').value,
+        f3d: document.getElementById('filter3d').value,
+        fForum: document.getElementById('filterForum').value,
+        fStatus: document.getElementById('filterStatus').value,
+        fFundL1: document.getElementById('filterFundingL1').value,
+        fFundL2: document.getElementById('filterFundingL2').value,
+        metricMode: document.getElementById('metricSelect').value
+      };
+    }
+
+    function rowPassesFilters(r, f, cm) {
+      const v = r.v;
+      if (f.fType !== 'ALL' && cm.type >= 0 && String(v[cm.type] || '').trim().toLowerCase() !== f.fType.trim().toLowerCase()) return false;
+      if (f.f3d === '__MINE__' && !canUserEdit3d(r._3d)) return false;
+      if (f.f3d !== 'ALL' && f.f3d !== '__MINE__' && r._3d !== f.f3d) return false;
+      if (f.fForum !== 'ALL' && cm.forum >= 0 && String(v[cm.forum] || '').trim() !== f.fForum) return false;
+      if (f.fStatus !== 'ALL' && cm.status >= 0 && String(v[cm.status] || '').trim() !== f.fStatus) return false;
+      if (f.fFundL1 !== 'ALL' && cm.fundingL1 >= 0 && String(v[cm.fundingL1] || '').trim() !== f.fFundL1) return false;
+      if (f.fFundL2 !== 'ALL' && cm.fundingL2 >= 0 && String(v[cm.fundingL2] || '').trim() !== f.fFundL2) return false;
+      if (f.q) {
+        const hay = [r._id, cm.name >= 0 ? v[cm.name] : '', cm.type >= 0 ? v[cm.type] : '', r._3d, cm.dptOwner >= 0 ? v[cm.dptOwner] : '', cm.pm >= 0 ? v[cm.pm] : '', cm.focal >= 0 ? v[cm.focal] : '', cm.group >= 0 ? v[cm.group] : '', cm.desc >= 0 ? v[cm.desc] : ''].join(' ').toLowerCase();
+        if (hay.indexOf(f.q) === -1) return false;
+      }
+      return true;
+    }
+
     function applyFiltersAndRender() {
       const payload = STATE.tabCache[STATE.activeTabId];
       if (!payload) return;
+      commitActiveGridInput(false);
+      if (STATE.gridEdit && (payload.isReadOnlyTab || STATE.activeTabId !== 'PROJECTS' || !canUserHaveCreatePerm() || !isLiveWriteUnlocked())) {
+        STATE.gridEdit = false;
+      }
+      syncGridEditButton();
 
       const schema = payload.schema || [];
       const allRows = payload.rows || [];
       const cm = STATE.colMap;
-
-      const q = document.getElementById('searchInput').value.trim().toLowerCase();
-      const fType = document.getElementById('filterType').value;
-      const f3d = document.getElementById('filter3d').value;
-      const fForum = document.getElementById('filterForum').value;
-      const fStatus = document.getElementById('filterStatus').value;
-      const fFundL1 = document.getElementById('filterFundingL1').value;
-      const fFundL2 = document.getElementById('filterFundingL2').value;
-      const metricMode = document.getElementById('metricSelect').value;
+      const filters = readTableFilters();
+      const q = filters.q;
+      const fType = filters.fType;
+      const f3d = filters.f3d;
+      const fForum = filters.fForum;
+      const fStatus = filters.fStatus;
+      const fFundL1 = filters.fFundL1;
+      const fFundL2 = filters.fFundL2;
+      const metricMode = filters.metricMode;
 
       const activeFilterCount =
         (q ? 1 : 0) +
@@ -1338,38 +1439,11 @@
         
       const enriched = [];
       for (let i = 0; i < allRows.length; i++) {
-        const r = allRows[i], v = r.v;
-        if (fType !== 'ALL' && cm.type >= 0 && String(v[cm.type] || '').trim().toLowerCase() !== fType.trim().toLowerCase()) continue;
-        if (f3d === '__MINE__' && !canUserEdit3d(r._3d)) continue;
-        if (f3d !== 'ALL' && f3d !== '__MINE__' && r._3d !== f3d) continue;
-        if (fForum !== 'ALL' && cm.forum >= 0 && String(v[cm.forum] || '').trim() !== fForum) continue;
-        if (fStatus !== 'ALL' && cm.status >= 0 && String(v[cm.status] || '').trim() !== fStatus) continue;
-        if (fFundL1 !== 'ALL' && cm.fundingL1 >= 0 && String(v[cm.fundingL1] || '').trim() !== fFundL1) continue;
-        if (fFundL2 !== 'ALL' && cm.fundingL2 >= 0 && String(v[cm.fundingL2] || '').trim() !== fFundL2) continue;
-
-        if (q) {
-          const hay = [r._id, cm.name >= 0 ? v[cm.name] : '', cm.type >= 0 ? v[cm.type] : '', r._3d, cm.dptOwner >= 0 ? v[cm.dptOwner] : '', cm.pm >= 0 ? v[cm.pm] : '', cm.focal >= 0 ? v[cm.focal] : '', cm.group >= 0 ? v[cm.group] : '', cm.desc >= 0 ? v[cm.desc] : ''].join(' ').toLowerCase();
-          if (hay.indexOf(q) === -1) continue;
-        }
-
-        const yearAmounts = {};
-        let rowTotal = 0, rowHasAnyAmount = false;
-        for (let yIdx = 0; yIdx < STATE.years.length; yIdx++) {
-          const yr = STATE.years[yIdx];
-          const res = computeRowYearAmount(v, schema, yr, metricMode);
-          yearAmounts[yr] = res;
-          rowTotal += res.val;
-          if (res.hasAny) rowHasAnyAmount = true;
-        }
-        const flowYear = currentCalendarYear();
-        enriched.push({
-          row: r,
-          yearAmounts,
-          rowTotal,
-          rowHasAnyAmount,
-          currentActuals: computeRowYearAmount(v, schema, flowYear, 'ACTUALS'),
-          currentCommitments: computeRowYearAmount(v, schema, flowYear, 'COMMITMENTS')
-        });
+        const r = allRows[i];
+        if (!rowPassesFilters(r, filters, cm)) continue;
+        const item = { row: r };
+        recomputeItemAmounts(item, schema, metricMode);
+        enriched.push(item);
       }
 
       const dirMul = STATE.sort.dir === 'asc' ? 1 : -1;
@@ -1422,20 +1496,20 @@
 
         actualsTotal += item.currentActuals.val;
         commitmentsTotal += item.currentCommitments.val;
-        const flowCells = renderAmountCell(item.currentActuals) + renderAmountCell(item.currentCommitments);
+        const rowEditable = Boolean(STATE.gridEdit && isEditable && String(r._id || '').trim());
+        const flowCells = renderFlowCell(schema, r, item.currentActuals, 'ACTUALS', rowEditable, payload, allRows, i, 7) +
+          renderFlowCell(schema, r, item.currentCommitments, 'COMMITMENTS', rowEditable, payload, allRows, i, 8);
 
         let yearCells = '';
         for (let yIdx = 0; yIdx < STATE.years.length; yIdx++) {
           const yr = STATE.years[yIdx];
           const cellObj = item.yearAmounts[yr];
           colTotals[yr] += cellObj.val;
-          yearCells += renderAmountCell(cellObj);
+          yearCells += renderYearEditCell(schema, r, yr, cellObj, metricMode, rowEditable, payload, allRows, i, 9 + yIdx);
         }
 
         grandTotal += item.rowTotal;
-        const totalCell = (!item.rowHasAnyAmount && item.rowTotal === 0)
-          ? '<span class="num-zero">—</span>'
-          : '<span class="num-val" style="font-weight:700;">' + formatKiloEuro(item.rowTotal) + '</span>';
+        const totalCell = totalCellHtml(item);
 
         const dupBtnHtml = showDupBtn
           ? '<button type="button" class="btn btn-tonal btn-sm" style="height:26px; padding:0 9px; font-size:11.5px; flex-shrink:0;" ' +
@@ -1443,40 +1517,425 @@
               'onclick="event.stopPropagation(); duplicateProjectFromRow(' + i + ')">⧉ Duplicate</button>'
           : '';
 
+        const rowCls = (isEditable ? 'is-editable-row' : '') + (rowEditable ? ' is-grid-row' : '');
+        const rowClick = rowEditable ? '' : ' onclick="openProjectRowModal(' + i + ')"';
         rowsHtml[i] =
-          '<tr class="' + (isEditable ? 'is-editable-row' : '') + '" onclick="openProjectRowModal(' + i + ')">' +
-            '<td class="sticky-col-1"><span class="id-badge">' + escHtml(r._id) + '</span></td>' +
-            '<td class="sticky-col-2">' + renderTopicTypeBadge(cm.type >= 0 ? v[cm.type] : '') + '</td>' +
-            '<td class="sticky-col-3">' +
-              '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">' +
-                '<div style="min-width:0; flex:1;">' +
-                  '<div class="proj-name-main" title="' + escAttr(nameStr) + '">' + escHtml(nameStr) + '</div>' +
-                  (subParts.length ? '<div class="proj-name-sub">' + escHtml(subParts.join(' • ')) + '</div>' : '') +
-                '</div>' +
-                dupBtnHtml +
-              '</div>' +
-            '</td>' +
-            '<td>' + (r._3d ? '<span class="chip chip-3d">' + escHtml(r._3d) + '</span>' : '<span class="num-zero">—</span>') + '</td>' +
-            '<td>' + (cm.forum >= 0 && v[cm.forum] ? '<span class="chip chip-neutral">' + escHtml(v[cm.forum]) + '</span>' : '<span class="num-zero">—</span>') + '</td>' +
-            '<td>' + renderStatusChip(cm.status >= 0 ? String(v[cm.status] || '') : '') + '</td>' +
-            '<td class="score-col">' + renderScoreBadge(cm.scorePrio >= 0 ? String(v[cm.scorePrio] || '') : '', cm.scoreVal >= 0 ? v[cm.scoreVal] : '') + '</td>' +
+          '<tr data-row-id="' + escAttr(gridRowDomId(r)) + '" class="' + rowCls + '"' + rowClick + '>' +
+            '<td class="sticky-col-1">' + renderGridIdCell(r, i, rowEditable) + '</td>' +
+            '<td class="sticky-col-2">' + renderGridOrStatic(schema[cm.type], r, v[cm.type], rowEditable, payload, allRows, i, 0, renderTopicTypeBadge(cm.type >= 0 ? v[cm.type] : '')) + '</td>' +
+            '<td class="sticky-col-3">' + renderGridNameCell(schema, cm, r, v, nameStr, subParts, dupBtnHtml, rowEditable, payload, allRows, i) + '</td>' +
+            '<td>' + renderGridOrStatic(schema[cm.owner3d], r, v[cm.owner3d], rowEditable, payload, allRows, i, 2, (r._3d ? '<span class="chip chip-3d">' + escHtml(r._3d) + '</span>' : '<span class="num-zero">—</span>')) + '</td>' +
+            '<td>' + renderGridOrStatic(schema[cm.forum], r, cm.forum >= 0 ? v[cm.forum] : '', rowEditable, payload, allRows, i, 3, (cm.forum >= 0 && v[cm.forum] ? '<span class="chip chip-neutral">' + escHtml(v[cm.forum]) + '</span>' : '<span class="num-zero">—</span>')) + '</td>' +
+            '<td>' + renderGridOrStatic(schema[cm.status], r, cm.status >= 0 ? v[cm.status] : '', rowEditable, payload, allRows, i, 4, renderStatusChip(cm.status >= 0 ? String(v[cm.status] || '') : '')) + '</td>' +
+            '<td class="score-col">' + renderGridScoreCell(schema, cm, r, v, rowEditable, payload, allRows, i) + '</td>' +
             flowCells +
             yearCells +
-            '<td class="num-col num-total-col">' + totalCell + '</td>' +
+            '<td class="num-col num-total-col" data-total-cell>' + totalCell + '</td>' +
           '</tr>';
       }
 
       tbody.innerHTML = rowsHtml.join('');
-      tfoot.innerHTML =
-        '<tr class="totals-row">' +
-          '<td class="sticky-col-1">TOTAL</td><td class="sticky-col-2"></td><td class="sticky-col-3">' + enriched.length + ' topic(s)</td><td colspan="4"></td>' +
-          '<td class="num-col"><span class="num-val" style="font-weight:700;">' + formatKiloEuro(actualsTotal) + '</span></td>' +
-          '<td class="num-col"><span class="num-val" style="font-weight:700;">' + formatKiloEuro(commitmentsTotal) + '</span></td>' +
-          STATE.years.map(yr => '<td class="num-col"><span class="num-val" style="font-weight:700;">' + formatKiloEuro(colTotals[yr]) + '</span></td>').join('') +
-          '<td class="num-col"><span class="num-val" style="font-weight:700; color:var(--brand-blue);">' + formatKiloEuro(grandTotal) + '</span></td>' +
-        '</tr>';
+      tfoot.innerHTML = footerRowHtml(enriched.length, colTotals, actualsTotal, commitmentsTotal, grandTotal);
 
       updateKpiCards(enriched, allRows.length, colTotals);
+    }
+
+    function recomputeItemAmounts(item, schema, metricMode) {
+      const v = item.row.v;
+      const yearAmounts = {};
+      let rowTotal = 0, rowHasAnyAmount = false;
+      for (let yIdx = 0; yIdx < STATE.years.length; yIdx++) {
+        const yr = STATE.years[yIdx];
+        const res = computeRowYearAmount(v, schema, yr, metricMode);
+        yearAmounts[yr] = res;
+        rowTotal += res.val;
+        if (res.hasAny) rowHasAnyAmount = true;
+      }
+      const flowYear = currentCalendarYear();
+      item.yearAmounts = yearAmounts;
+      item.rowTotal = rowTotal;
+      item.rowHasAnyAmount = rowHasAnyAmount;
+      item.currentActuals = computeRowYearAmount(v, schema, flowYear, 'ACTUALS');
+      item.currentCommitments = computeRowYearAmount(v, schema, flowYear, 'COMMITMENTS');
+    }
+
+    function totalCellHtml(item) {
+      if (!item.rowHasAnyAmount && item.rowTotal === 0) return '<span class="num-zero">—</span>';
+      return '<span class="num-val" style="font-weight:700;">' + formatKiloEuro(item.rowTotal) + '</span>';
+    }
+
+    function footerRowHtml(count, colTotals, actualsTotal, commitmentsTotal, grandTotal) {
+      return '<tr class="totals-row">' +
+        '<td class="sticky-col-1">TOTAL</td><td class="sticky-col-2"></td><td class="sticky-col-3">' + count + ' topic(s)</td><td colspan="4"></td>' +
+        '<td class="num-col"><span class="num-val" style="font-weight:700;">' + formatKiloEuro(actualsTotal) + '</span></td>' +
+        '<td class="num-col"><span class="num-val" style="font-weight:700;">' + formatKiloEuro(commitmentsTotal) + '</span></td>' +
+        STATE.years.map(yr => '<td class="num-col"><span class="num-val" style="font-weight:700;">' + formatKiloEuro(colTotals[yr] || 0) + '</span></td>').join('') +
+        '<td class="num-col"><span class="num-val" style="font-weight:700; color:var(--brand-blue);">' + formatKiloEuro(grandTotal) + '</span></td>' +
+      '</tr>';
+    }
+
+    function gridRowDomId(row) {
+      return row && row._id ? String(row._id) : ('row-' + (row ? row._row : ''));
+    }
+
+    function cssEscape(value) {
+      const text = String(value == null ? '' : value);
+      if (window.CSS && CSS.escape) return CSS.escape(text);
+      return text.replace(/"/g, '\\"');
+    }
+
+    function rowHasFormula(row, col) {
+      return Boolean(col && row && Array.isArray(row._f) && row._f.indexOf(col.idx) !== -1);
+    }
+
+    function gridControlKind(col) {
+      if (!col) return 'text';
+      if (col.is3DigitKey) return 'select';
+      if (col.options && col.options.length && col.type !== 'textarea' && col.type !== 'date' && col.type !== 'checkbox') return 'select';
+      if (col.type === 'number' || col.role === 'SCORE_VAL') return 'number';
+      return 'text';
+    }
+
+    function gridSelectOptions(col, payload, rows, current) {
+      if (col.is3DigitKey) {
+        const all = (payload && payload.distinct3Digits) || [];
+        const user = STATE.user || {};
+        const allowed = (user.isAdmin || (user.allowed3Digits || []).indexOf('ALL') !== -1)
+          ? all.slice()
+          : (user.allowed3Digits || []).slice();
+        const cur = String(current || '').trim();
+        if (cur && allowed.indexOf(cur) === -1) allowed.unshift(cur);
+        return allowed;
+      }
+      const cur = String(current || '').trim();
+      return mergeChoiceLabels(col.options || [], cur ? [cur] : []);
+    }
+
+    function renderGridControl(col, rawValue, payload, rows, gridR, gridC) {
+      const value = rawValue == null ? '' : String(rawValue);
+      const kind = gridControlKind(col);
+      const attrs = ' class="grid-input' + (kind === 'number' ? ' is-num' : '') + '"' +
+        ' data-grid-r="' + gridR + '" data-grid-c="' + gridC + '" data-col-idx="' + col.idx + '"' +
+        ' autocomplete="off" spellcheck="false"';
+      if (kind === 'select') {
+        const options = gridSelectOptions(col, payload, rows, value);
+        const blank = col.is3DigitKey ? '' : '<option value="">—</option>';
+        const opts = options.map(label => {
+          const selected = label === value || label.toLowerCase() === value.trim().toLowerCase();
+          return '<option value="' + escAttr(label) + '"' + (selected ? ' selected' : '') + '>' + escHtml(label) + '</option>';
+        }).join('');
+        return '<select' + attrs + '>' + blank + opts + '</select>';
+      }
+      const mode = kind === 'number' ? ' inputmode="decimal"' : '';
+      return '<input type="text"' + mode + attrs + ' value="' + escAttr(value) + '">';
+    }
+
+    function renderGridOrStatic(col, row, raw, rowEditable, payload, rows, gridR, slot, fallback) {
+      if (!rowEditable || !col || col.isPrimaryKey || col.isSnapshotReadOnly || rowHasFormula(row, col)) return fallback;
+      return renderGridControl(col, raw, payload, rows, gridR, slot);
+    }
+
+    function renderGridIdCell(row, index, rowEditable) {
+      if (!rowEditable) return '<span class="id-badge">' + escHtml(row._id) + '</span>';
+      return '<button type="button" class="id-badge id-open" title="Open the full topic" onclick="event.stopPropagation(); openProjectRowModal(' + index + ')">' + escHtml(row._id) + '</button>';
+    }
+
+    function renderGridNameCell(schema, cm, row, values, nameStr, subParts, dupBtnHtml, rowEditable, payload, rows, gridR) {
+      const col = cm.name >= 0 ? schema[cm.name] : null;
+      const main = renderGridOrStatic(col, row, cm.name >= 0 ? values[cm.name] : '', rowEditable, payload, rows, gridR, 1,
+        '<div class="proj-name-main" title="' + escAttr(nameStr) + '">' + escHtml(nameStr) + '</div>');
+      return '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">' +
+        '<div style="min-width:0; flex:1;">' + main +
+          (subParts.length ? '<div class="proj-name-sub">' + escHtml(subParts.join(' • ')) + '</div>' : '') +
+        '</div>' + dupBtnHtml + '</div>';
+    }
+
+    function renderGridScoreCell(schema, cm, row, values, rowEditable, payload, rows, gridR) {
+      const prioCol = cm.scorePrio >= 0 ? schema[cm.scorePrio] : null;
+      const scoreCol = cm.scoreVal >= 0 ? schema[cm.scoreVal] : null;
+      const badge = renderScoreBadge(cm.scorePrio >= 0 ? String(values[cm.scorePrio] || '') : '', cm.scoreVal >= 0 ? values[cm.scoreVal] : '');
+      if (!rowEditable) return badge;
+      const parts = [];
+      if (prioCol && !prioCol.isSnapshotReadOnly && !rowHasFormula(row, prioCol)) {
+        parts.push(renderGridControl(prioCol, values[cm.scorePrio], payload, rows, gridR, 5));
+      }
+      if (scoreCol && !scoreCol.isPrimaryKey && !scoreCol.isSnapshotReadOnly && !rowHasFormula(row, scoreCol)) {
+        parts.push(renderGridControl(scoreCol, values[cm.scoreVal], payload, rows, gridR, 6));
+      }
+      if (!parts.length) return badge;
+      return '<div class="grid-pair">' + parts.join('') + '</div>';
+    }
+
+    function renderMetricEditCell(col, cellObj, row, rowEditable, payload, rows, gridR, slot, flowKey, year, severalColumns) {
+      const editable = Boolean(rowEditable && col && !col.isSnapshotReadOnly && !rowHasFormula(row, col));
+      const title = (severalColumns && rowEditable && !editable) ? ' title="This amount adds several columns. Switch the k€ view to a single metric to type it."' : '';
+      const marker = flowKey ? ' data-flow="' + flowKey + '"' : (year ? ' data-year="' + year + '"' : '');
+      const inner = editable
+        ? renderGridControl(col, row.v[col.idx], payload, rows, gridR, slot)
+        : amountInner(cellObj);
+      return '<td class="num-col"' + marker + title + '>' + inner + '</td>';
+    }
+
+    function renderFlowCell(schema, row, cellObj, metricMode, rowEditable, payload, rows, gridR, slot) {
+      const matches = yearMetricColumns(STATE.finColsByYear, currentCalendarYear(), metricMode);
+      const col = matches.length === 1 ? matches[0] : null;
+      return renderMetricEditCell(col, cellObj, row, rowEditable, payload, rows, gridR, slot, metricMode, '', matches.length > 1);
+    }
+
+    function renderYearEditCell(schema, row, year, cellObj, metricMode, rowEditable, payload, rows, gridR, slot) {
+      const matches = yearMetricColumns(STATE.finColsByYear, year, metricMode);
+      const col = matches.length === 1 ? matches[0] : null;
+      return renderMetricEditCell(col, cellObj, row, rowEditable, payload, rows, gridR, slot, '', year, matches.length > 1);
+    }
+
+    function syncGridEditButton() {
+      const btn = document.getElementById('btnGridEdit');
+      const bar = document.getElementById('gridEditBar');
+      const table = document.getElementById('projectsTable');
+      const payload = STATE.tabCache[STATE.activeTabId];
+      const canTry = Boolean(payload && !payload.isReadOnlyTab && STATE.activeTabId === 'PROJECTS' && canUserHaveCreatePerm());
+      if (!canTry || !isLiveWriteUnlocked()) STATE.gridEdit = false;
+      if (btn) {
+        btn.style.display = canTry ? 'inline-flex' : 'none';
+        btn.disabled = !isLiveWriteUnlocked();
+        btn.classList.toggle('is-on', Boolean(STATE.gridEdit));
+        btn.textContent = STATE.gridEdit ? 'Done' : 'Edit table';
+        btn.title = isLiveWriteUnlocked()
+          ? 'Edit the visible cells. Enter moves down, Tab moves across.'
+          : 'Locked until Master Sheet synchronization completes';
+      }
+      if (bar) bar.style.display = STATE.gridEdit ? 'flex' : 'none';
+      if (table) table.classList.toggle('is-grid-edit', Boolean(STATE.gridEdit));
+    }
+
+    function toggleGridEdit() {
+      const payload = STATE.tabCache[STATE.activeTabId];
+      if (!payload || payload.isReadOnlyTab || STATE.activeTabId !== 'PROJECTS' || !canUserHaveCreatePerm()) return;
+      if (!isLiveWriteUnlocked()) {
+        showToast('Table editing unlocks when Master Sheet verification finishes.', 'info');
+        return;
+      }
+      commitActiveGridInput(false);
+      STATE.gridEdit = !STATE.gridEdit;
+      applyFiltersAndRender();
+    }
+
+    function onTableGridKeyDown(ev) {
+      const el = ev.target;
+      if (!el || !el.classList || !el.classList.contains('grid-input')) return;
+      if (ev.key !== 'Enter' && ev.key !== 'Tab') return;
+      ev.preventDefault();
+      const inputs = Array.from(document.querySelectorAll('#tableBody .grid-input'));
+      const cells = inputs.map(input => ({
+        r: Number(input.getAttribute('data-grid-r')),
+        c: Number(input.getAttribute('data-grid-c')),
+        el: input
+      }));
+      const dRow = ev.key === 'Enter' ? (ev.shiftKey ? -1 : 1) : 0;
+      const dCol = ev.key === 'Tab' ? (ev.shiftKey ? -1 : 1) : 0;
+      const target = findNextGridTarget(cells, Number(el.getAttribute('data-grid-r')), Number(el.getAttribute('data-grid-c')), dRow, dCol);
+      if (target && target.el && target.el !== el) {
+        target.el.focus();
+        if (target.el.tagName === 'INPUT' && target.el.select) target.el.select();
+      } else {
+        commitGridInput(el, true);
+      }
+    }
+
+    function onTableGridFocusOut(ev) {
+      const el = ev.target;
+      if (!el || !el.classList || !el.classList.contains('grid-input')) return;
+      commitGridInput(el, true);
+    }
+
+    function commitActiveGridInput(paint) {
+      const el = document.activeElement;
+      if (el && el.classList && el.classList.contains('grid-input')) commitGridInput(el, paint !== false);
+    }
+
+    function gridPendingKey(rowId, colIdx) {
+      return String(rowId) + '|' + colIdx;
+    }
+
+    function setGridStatus(text) {
+      const el = document.getElementById('gridEditStatus');
+      if (el) el.textContent = text || '';
+    }
+
+    function commitGridInput(el, paint) {
+      if (!el || el.dataset.colIdx == null) return;
+      const payload = STATE.tabCache['PROJECTS'] || STATE.tabCache[STATE.activeTabId];
+      if (!payload) return;
+      const schema = payload.schema || [];
+      const colIdx = Number(el.getAttribute('data-col-idx'));
+      const col = schema[colIdx];
+      if (!col) return;
+      const rowId = el.closest('tr') ? el.closest('tr').getAttribute('data-row-id') : '';
+      const item = (STATE.filteredRows || []).find(entry => gridRowDomId(entry.row) === rowId);
+      if (!item) return;
+      const row = item.row;
+      const previous = row.v[colIdx] == null ? '' : String(row.v[colIdx]);
+      let next = el.value == null ? '' : String(el.value);
+      if (col.role === 'NAME' && !next.trim()) {
+        el.value = previous;
+        showToast('Topic name cannot be empty.', 'error');
+        return;
+      }
+      if (next === previous) return;
+      if (col.is3DigitKey) next = next.trim().toUpperCase();
+      const seq = ++STATE.gridSeq;
+      STATE.gridPending[gridPendingKey(row._id, col.idx)] = { seq: seq, value: next, base: previous };
+      row.v[colIdx] = next;
+      if (col.is3DigitKey) row._3d = next;
+      const cell = el.closest('td');
+      if (cell) cell.classList.add('is-saving');
+      enqueueGridSave(row._id, function () {
+        return saveGridCell(row, col, next, previous, seq);
+      });
+      if (paint !== false) {
+        hideRowIfFilteredOut(row);
+        refreshGridSummary();
+      }
+    }
+
+    function hideRowIfFilteredOut(row) {
+      if (rowPassesFilters(row, readTableFilters(), STATE.colMap)) return;
+      const tr = document.querySelector('#tableBody tr[data-row-id="' + cssEscape(gridRowDomId(row)) + '"]');
+      if (tr && document.activeElement && tr.contains(document.activeElement)) return;
+      STATE.filteredRows = (STATE.filteredRows || []).filter(item => item.row !== row);
+      if (tr) tr.remove();
+    }
+
+    function enqueueGridSave(rowId, task) {
+      if (!STATE.gridQueues) STATE.gridQueues = new Map();
+      const prev = STATE.gridQueues.get(rowId) || Promise.resolve();
+      const next = prev.then(task, task);
+      STATE.gridQueues.set(rowId, next.then(function () {}, function () {}));
+      return next;
+    }
+
+    function gridInputEl(row, colIdx) {
+      const tr = document.querySelector('#tableBody tr[data-row-id="' + cssEscape(gridRowDomId(row)) + '"]');
+      if (!tr) return null;
+      return tr.querySelector('.grid-input[data-col-idx="' + colIdx + '"]');
+    }
+
+    function absorbSavedRow(local, fresh) {
+      const values = fresh.v.slice();
+      const prefix = String(local._id) + '|';
+      Object.keys(STATE.gridPending).forEach(key => {
+        if (key.indexOf(prefix) !== 0) return;
+        const idx = Number(key.slice(prefix.length));
+        values[idx] = STATE.gridPending[key].value;
+      });
+      local.v = values;
+      local._row = fresh._row;
+      local._f = fresh._f;
+      local._id = fresh._id;
+      const ownerIdx = STATE.colMap.owner3d;
+      const pendingOwner = ownerIdx >= 0 ? STATE.gridPending[gridPendingKey(local._id, ownerIdx)] : null;
+      local._3d = pendingOwner ? String(pendingOwner.value || '').trim().toUpperCase() : fresh._3d;
+    }
+
+    async function saveGridCell(row, col, next, base, seq) {
+      const payload = STATE.tabCache['PROJECTS'];
+      if (!payload) return;
+      STATE.gridInflight += 1;
+      setGridStatus('Saving…');
+      const valuesByKey = {};
+      const baseValuesByKey = {};
+      valuesByKey[col.key] = next;
+      baseValuesByKey[col.key] = base;
+      try {
+        const res = await callServer('apiSaveProject', {
+          mode: 'UPDATE',
+          projectId: row._id,
+          rowHint: row._row,
+          expectedHeaderSig: payload.headerSig || '',
+          valuesByKey: valuesByKey,
+          baseValuesByKey: baseValuesByKey
+        });
+        if (res.headerSig) payload.headerSig = res.headerSig;
+        const key = gridPendingKey(row._id, col.idx);
+        if (STATE.gridPending[key] && STATE.gridPending[key].seq === seq) delete STATE.gridPending[key];
+        if (res.projectRow) absorbSavedRow(row, res.projectRow);
+        if (res.projectRow && res.projectRow._3d && payload.distinct3Digits && payload.distinct3Digits.indexOf(res.projectRow._3d) === -1) {
+          payload.distinct3Digits.push(res.projectRow._3d);
+          payload.distinct3Digits.sort();
+        }
+        refreshGridSummary();
+      } catch (err) {
+        const msg = err.message || String(err);
+        const key = gridPendingKey(row._id, col.idx);
+        const pending = STATE.gridPending[key];
+        if (!pending || pending.seq === seq) {
+          delete STATE.gridPending[key];
+          const input = gridInputEl(row, col.idx);
+          const keepTyping = input && document.activeElement === input && input.value !== String(next);
+          row.v[col.idx] = base;
+          if (col.is3DigitKey) row._3d = String(base || '').trim().toUpperCase();
+          if (input && !keepTyping) input.value = base == null ? '' : String(base);
+          refreshGridSummary();
+        }
+        if (msg.indexOf('columns were modified') !== -1) {
+          STATE.isLiveSynced = false;
+          STATE.liveSyncError = 'Master Sheet columns changed — click Refresh';
+          STATE.gridEdit = false;
+          renderContextBanner(payload);
+          applyFiltersAndRender();
+        }
+        showToast(msg, 'error', 7000);
+      } finally {
+        STATE.gridInflight = Math.max(0, STATE.gridInflight - 1);
+        setGridStatus(STATE.gridInflight ? 'Saving…' : 'Saved');
+        const input = gridInputEl(row, col.idx);
+        const cell = input && input.closest('td');
+        if (cell) cell.classList.remove('is-saving');
+      }
+    }
+
+    function refreshGridSummary() {
+      const payload = STATE.tabCache[STATE.activeTabId];
+      if (!payload) return;
+      const schema = payload.schema || [];
+      const metricMode = document.getElementById('metricSelect').value;
+      const enriched = STATE.filteredRows || [];
+      const colTotals = {};
+      STATE.years.forEach(y => { colTotals[y] = 0; });
+      let grandTotal = 0, actualsTotal = 0, commitmentsTotal = 0;
+      for (let i = 0; i < enriched.length; i++) {
+        const item = enriched[i];
+        recomputeItemAmounts(item, schema, metricMode);
+        STATE.years.forEach(yr => { colTotals[yr] += item.yearAmounts[yr].val; });
+        grandTotal += item.rowTotal;
+        actualsTotal += item.currentActuals.val;
+        commitmentsTotal += item.currentCommitments.val;
+        const tr = document.querySelector('#tableBody tr[data-row-id="' + cssEscape(gridRowDomId(item.row)) + '"]');
+        if (!tr) continue;
+        const totalTd = tr.querySelector('[data-total-cell]');
+        if (totalTd) totalTd.innerHTML = totalCellHtml(item);
+        paintReadonlyAmount(tr, 'ACTUALS', item.currentActuals);
+        paintReadonlyAmount(tr, 'COMMITMENTS', item.currentCommitments);
+        STATE.years.forEach(yr => {
+          const td = tr.querySelector('[data-year="' + yr + '"]');
+          if (td && !td.querySelector('.grid-input')) td.innerHTML = amountInner(item.yearAmounts[yr]);
+        });
+      }
+      const tfoot = document.getElementById('tableFoot');
+      const emptyEl = document.getElementById('emptyState');
+      if (!enriched.length) {
+        if (tfoot) tfoot.innerHTML = '';
+        if (emptyEl) emptyEl.style.display = 'block';
+      } else if (tfoot) {
+        tfoot.innerHTML = footerRowHtml(enriched.length, colTotals, actualsTotal, commitmentsTotal, grandTotal);
+        if (emptyEl) emptyEl.style.display = 'none';
+      }
+      updateKpiCards(enriched, (payload.rows || []).length, colTotals);
+    }
+
+    function paintReadonlyAmount(tr, flowKey, cellObj) {
+      const td = tr.querySelector('[data-flow="' + flowKey + '"]');
+      if (td && !td.querySelector('.grid-input')) td.innerHTML = amountInner(cellObj);
     }
 
     function updateKpiCards(enriched, totalAllCount, colTotals) {
@@ -1551,11 +2010,15 @@
       return '<span class="chip ' + cls + '">' + escHtml(str) + '</span>';
     }
 
-    function renderAmountCell(cellObj) {
+    function amountInner(cellObj) {
       if (!cellObj || !cellObj.hasAny || cellObj.val === 0) {
-        return '<td class="num-col"><span class="num-zero">' + (cellObj && cellObj.hasAny ? '0' : '—') + '</span></td>';
+        return '<span class="num-zero">' + (cellObj && cellObj.hasAny ? '0' : '—') + '</span>';
       }
-      return '<td class="num-col"><span class="num-val">' + formatKiloEuro(cellObj.val) + '</span></td>';
+      return '<span class="num-val">' + formatKiloEuro(cellObj.val) + '</span>';
+    }
+
+    function renderAmountCell(cellObj) {
+      return '<td class="num-col">' + amountInner(cellObj) + '</td>';
     }
 
     function renderScoreBadge(prioStr, scoreNum) {

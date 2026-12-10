@@ -113,6 +113,26 @@ check('Index.html pulls Styles in, and both client scripts parse', () => {
   assert.equal(yearSubcategoryLabel('2\u00A0026'), '2026');
   assert.equal(yearSubcategoryLabel('Forum'), '');
   assert.equal(yearSubcategoryLabel('Opex 2026'), '');
+  assert.match(html, /function findNextGridTarget/);
+  assert.match(html, /id="btnGridEdit"/);
+  const nextGrid = html.match(/function findNextGridTarget\(cells, r, c, dRow, dCol\) \{[\s\S]*?\n    \}/);
+  const yearMetric = html.match(/function yearMetricColumns\(finColsByYear, year, metricMode\) \{[\s\S]*?\n    \}/);
+  const yearCols = html.match(/function editableYearColumn\(finColsByYear, year, metricMode\) \{[\s\S]*?\n    \}/);
+  assert.ok(nextGrid);
+  assert.ok(yearMetric);
+  assert.ok(yearCols);
+  const findNextGridTarget = new Function('cells', 'r', 'c', 'dRow', 'dCol', nextGrid[0] + '\nreturn findNextGridTarget(cells, r, c, dRow, dCol);');
+  const cells = [{ r: 0, c: 0 }, { r: 0, c: 1 }, { r: 1, c: 0 }, { r: 2, c: 1 }];
+  assert.equal(findNextGridTarget(cells, 0, 0, 1, 0).r, 1);
+  assert.equal(findNextGridTarget(cells, 0, 1, 1, 0).r, 2);
+  assert.equal(findNextGridTarget(cells, 0, 0, 0, 1).c, 1);
+  assert.equal(findNextGridTarget(cells, 0, 1, 0, 1).r, 1);
+  const editableYearColumn = new Function('finColsByYear', 'year', 'metricMode', yearMetric[0] + '\n' + yearCols[0] + '\nreturn editableYearColumn(finColsByYear, year, metricMode);');
+  const one = { idx: 4, finMetric: 'OPEX' };
+  const two = { idx: 5, finMetric: 'CAPEX_SDP' };
+  assert.equal(editableYearColumn({ 2026: [one] }, 2026, 'OPEX').idx, 4);
+  assert.equal(editableYearColumn({ 2026: [one, two] }, 2026, 'TOTAL_BUDGET'), null);
+  assert.equal(editableYearColumn({ 2026: [one] }, 2026, 'TOTAL_BUDGET').idx, 4);
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   assert.equal(scripts.length, 2);
   for (const script of scripts) {
