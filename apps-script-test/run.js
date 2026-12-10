@@ -441,12 +441,15 @@ const Run = (function () {
   }
 
   function unusedZones(zones, used, ignored) {
+    // Include unticked checkboxes so the review overlay/PDF can outline them in
+    // yellow like other unanswered zones. Shared-row "any" cells stay skipped:
+    // leaving peer choice columns blank is normal.
     var anyRects = zones.filter(function (z) { return z.kind === "any" && z.page; }).map(function (z) {
       return {id: z.id, page: z.page, rect: z.rect};
     });
     var out = [];
     zones.forEach(function (z) {
-      if (used[z.id] || ignored[z.id] || z.kind === "check" || z.prefilled) return;
+      if (used[z.id] || ignored[z.id] || z.prefilled) return;
       if (z.kind === "any" && z.page) {
         var y0 = z.rect[1], y1 = z.rect[3];
         var shared = anyRects.some(function (o) {
@@ -761,9 +764,11 @@ const Run = (function () {
   }
 
   function reviewItems(plan, zmap, fillResults) {
-    var failed = {};
+    // Overflow still draws text (ok:false + overflow:true). Keep those zones in the
+    // review list so remarks and long values stay decidable and colourable.
+    var overflow = {};
     (fillResults || []).forEach(function (r) {
-      if (r.ok === false) failed[r.op.zone] = 1;
+      if (r && r.overflow) overflow[r.op.zone] = 1;
     });
     var answers = {};
     (plan.answers || []).forEach(function (a) { answers[a.index] = a; });
@@ -771,7 +776,6 @@ const Run = (function () {
     (zmap.zones || []).forEach(function (z) { zones[z.id] = z; });
     var items = [];
     (plan.ops || []).forEach(function (op) {
-      if (failed[op.zone]) return;
       var z = zones[op.zone];
       if (!z || !z.page) return;
       var ans = answers[op.answer] || {};
@@ -779,7 +783,16 @@ const Run = (function () {
         zone: op.zone, page: z.page, rect: zoneRect(z),
         ref: ans.ref || "", label: ans.label || "", role: op.role || "value",
         kind: op.op, text: op.op === "check" ? "" : (op.text || ""),
-        flag: !!op.flag, answer: op.answer
+        flag: !!op.flag || !!overflow[op.zone], answer: op.answer
+      });
+    });
+    (plan.unused || []).forEach(function (zid) {
+      var z = zones[zid];
+      if (!z || !z.page) return;
+      items.push({
+        zone: zid, page: z.page, rect: zoneRect(z),
+        ref: "", label: "", role: "empty",
+        kind: "empty", text: "", flag: true, answer: -1
       });
     });
     return items;
@@ -849,7 +862,8 @@ const Run = (function () {
         .map(function (k) { return k + ": " + z.ctx[k]; }).join(" · ");
       var lines = ["Zone " + zid, "Statut  sans réponse"];
       if (ctx) lines.push(ctx.slice(0, 220));
-      mark(doc, pages[z.page - 1], expand(zoneRect(z), 3), lines, "error", PDFLib);
+      // Amber/yellow like the UI "unfilled zone" legend (not red error).
+      mark(doc, pages[z.page - 1], expand(zoneRect(z), 3), lines, "check", PDFLib);
     });
   }
 

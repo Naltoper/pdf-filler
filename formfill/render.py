@@ -154,7 +154,7 @@ def check_plan_zones(plan, zmap):
 
 
 def review_pdf(filled_pdf, out_pdf, plan, zmap, fill_results):
-    """Annotated copy: blue = written OK, amber = to check, red = empty / conflict / unused.
+    """Annotated copy: blue = written OK, amber = to check / unused, red = empty / conflict.
 
     Raises ValueError if ``plan`` does not match ``zmap`` (stale Zn map).
     """
@@ -206,6 +206,7 @@ def review_pdf(filled_pdf, out_pdf, plan, zmap, fill_results):
             lines = [f"Zone {zid}", "Statut  sans réponse"]
             if ctx:
                 lines.append(ctx[:220])
-            _mark(doc[z["page"] - 1], _zone_rect(z) + (-3, -3, 3, 3), lines, "error")
+            # Amber/yellow like the UI unfilled-zone legend (not red error).
+            _mark(doc[z["page"] - 1], _zone_rect(z) + (-3, -3, 3, 3), lines, "check")
     doc.save(out_pdf, garbage=3, deflate=True)
     return out_pdf
