@@ -70,6 +70,7 @@ this.__app = {
   onEdit: onEdit,
   warmPortfolioCache: warmPortfolioCache,
   apiBootstrap: apiBootstrap,
+  apiLoadMoreRows: apiLoadMoreRows,
   apiSyncLiveState: apiSyncLiveState,
   apiSetDemoScope: apiSetDemoScope,
   apiGetTabData: apiGetTabData,
@@ -103,6 +104,8 @@ check('Index.html pulls Styles in, and both client scripts parse', () => {
   assert.match(html, /schemaOptionsForRole\(payload, 'FUNDING_L1'\)/);
   assert.match(html, /schemaOptionsForRole\(STATE\.tabCache\[STATE\.activeTabId\], 'FUNDING_L2'\)/);
   assert.match(html, /yearSubcategoryLabel/);
+  assert.match(html, /function loadRemainingRows/);
+  assert.match(html, /apiLoadMoreRows/);
   assert.match(html, /is-year-line/);
   const yearLabel = html.match(/function yearSubcategoryLabel\(title\) \{[\s\S]*?\n    \}/);
   assert.ok(yearLabel);
@@ -260,6 +263,58 @@ check('a second open is served from cache', () => {
   assert.equal(again.isLiveSynced, false);
   assert.equal(again.initialTab._fromCache, true);
   assert.equal(again.initialTab.rows.length, 3);
+});
+
+check('a cold open paints the first 10 topics, then pages in the rest', () => {
+  const projects = [];
+  for (let i = 1; i <= 25; i++) {
+    projects.push([
+      'ES-' + String(i).padStart(4, '0'),
+      'Topic ' + i,
+      'ESA',
+      'ESA',
+      'Desc ' + i,
+      '2026-01-15',
+      false,
+      'Draft',
+      i
+    ]);
+  }
+  const many = loadApp(buildWorkbook({ withSystemSheets: true, projects }));
+  const first = must(many.app.apiBootstrap(), 'preview boot');
+  assert.equal(first.isLiveSynced, false);
+  assert.equal(first.initialTab.rowsComplete, false);
+  assert.equal(first.initialTab.rows.length, 10);
+  assert.equal(first.initialTab.rows[0]._id, 'ES-0001');
+  assert.equal(first.initialTab.rows[9]._id, 'ES-0010');
+  assert.equal(column(first.initialTab.schema, 'Opex rollup 2026').isTemplateFormula, true);
+  const mid = must(many.app.apiBootstrap(), 'partial cache');
+  assert.equal(mid.initialTab._fromCache, true);
+  assert.equal(mid.initialTab.rowsComplete, false);
+  assert.equal(mid.initialTab.rows.length, 10);
+  let cursor = first.initialTab.nextSheetRow;
+  let count = first.initialTab.rows.length;
+  let guard = 0;
+  let done = false;
+  while (cursor <= first.initialTab.lastSheetRow && guard < 20) {
+    guard += 1;
+    const page = must(many.app.apiLoadMoreRows({
+      startRow: cursor,
+      lastSheetRow: first.initialTab.lastSheetRow,
+      headerSig: first.initialTab.headerSig
+    }), 'page');
+    count += page.rows.length;
+    cursor = page.nextSheetRow;
+    done = page.rowsComplete;
+    if (done) break;
+  }
+  assert.equal(done, true);
+  assert.equal(count, 25);
+  const warm = must(many.app.apiBootstrap(), 'warm after pages');
+  assert.equal(warm.initialTab._fromCache, true);
+  assert.equal(warm.initialTab.rows.length, 25);
+  assert.equal(warm.initialTab.rowsComplete, true);
+  assert.equal(warm.initialTab.rows[24]._id, 'ES-0025');
 });
 
 check('an update writes only the changed cells and keeps formulas', () => {

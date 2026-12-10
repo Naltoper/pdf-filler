@@ -14,6 +14,7 @@ const port = Number(process.env.PORT || 8767);
 
 const RPC_FUNCTIONS = [
   'apiBootstrap',
+  'apiLoadMoreRows',
   'apiSyncLiveState',
   'apiSetDemoScope',
   'apiGetTabData',

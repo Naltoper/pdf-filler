@@ -30,6 +30,9 @@ const APP_CONFIG = Object.freeze({
     DATA_START: 5
   },
   DROPDOWN_SCAN_ROWS: 8,
+  PREVIEW_ROWS: 10,
+  ROW_CHUNK_ROWS: 40,
+  ROW_PROBE_SPAN: 2000,
 
   MILESTONES: [
     { id: 'OP',      label: 'OP',      period: 'January',                   order: 1 },
@@ -1667,7 +1670,7 @@ const FastSheetReader = (() => {
     return { lastCol, merges1Based };
   }
 
-  function buildRowsFromApiGrids_(schema, unformattedGrid, formulaGrid, isReadOnlySnapshot) {
+  function buildRowsFromApiGrids_(schema, unformattedGrid, formulaGrid, isReadOnlySnapshot, gridStartRow) {
     const lastCol = schema.length;
     const pkCol = schema.find(c => c.role === 'ID') || null;
     const nameCol = schema.find(c => c.role === 'NAME') || null;
@@ -1675,7 +1678,8 @@ const FastSheetReader = (() => {
 
     const rows = [];
     const distinct3dSet = new Set(APP_CONFIG.DEFAULT_3DIGITS);
-    const startIdx = APP_CONFIG.ROWS.DATA_START - 1;
+    const origin = gridStartRow || 1;
+    const startIdx = Math.max(0, APP_CONFIG.ROWS.DATA_START - origin);
     const maxLen = Math.max(unformattedGrid.length, formulaGrid ? formulaGrid.length : 0);
 
     for (let rIdx = startIdx; rIdx < maxLen; rIdx++) {
@@ -1709,8 +1713,8 @@ const FastSheetReader = (() => {
       if (owner3d && owner3d.length <= 12) distinct3dSet.add(owner3d);
 
       rows.push({
-        _row: rIdx + 1,
-        _id: idStr || ('ROW-' + (rIdx + 1)),
+        _row: origin + rIdx,
+        _id: idStr || ('ROW-' + (origin + rIdx)),
         _3d: owner3d,
         _f: formulaCols,
         v: serialized
@@ -1852,6 +1856,83 @@ const FastSheetReader = (() => {
     return { col: match[1].toUpperCase(), row: match[2] ? parseInt(match[2], 10) : 1 };
   }
 
+  function columnLetter_(zeroBased) {
+    let col = zeroBased + 1;
+    let letter = '';
+    while (col > 0) {
+      const temp = (col - 1) % 26;
+      letter = String.fromCharCode(65 + temp) + letter;
+      col = Math.floor((col - temp - 1) / 26);
+    }
+    return letter;
+  }
+
+  function locateIdAndNameColumns_(headerRow) {
+    let idCol = -1;
+    let nameCol = -1;
+    for (let c = 0; c < headerRow.length; c++) {
+      const label = String(headerRow[c] || '').replace(/\s+/g, ' ').trim();
+      if (idCol < 0 && /^(topic|project)\s*id(\s*s&s)?$/i.test(label)) idCol = c;
+      else if (nameCol < 0 && /^((topic|project)\s*(name|title)|topic|project)$/i.test(label)) nameCol = c;
+    }
+    if (idCol < 0) idCol = 0;
+    if (nameCol < 0) nameCol = idCol === 0 ? Math.min(1, Math.max(0, headerRow.length - 1)) : 0;
+    return { idCol, nameCol };
+  }
+
+  function probePopulatedRows_(ssId, quoted, idCol, nameCol) {
+    const span = APP_CONFIG.ROW_PROBE_SPAN;
+    const populated = [];
+    let cursor = APP_CONFIG.ROWS.DATA_START;
+    for (let guard = 0; guard < 25; guard++) {
+      const end = cursor + span - 1;
+      const idLetter = columnLetter_(idCol);
+      const nameLetter = columnLetter_(nameCol);
+      const ranges = [quoted + '!' + idLetter + cursor + ':' + idLetter + end];
+      if (nameCol !== idCol) ranges.push(quoted + '!' + nameLetter + cursor + ':' + nameLetter + end);
+      const batch = Sheets.Spreadsheets.Values.batchGet(ssId, {
+        ranges,
+        valueRenderOption: 'FORMATTED_VALUE'
+      });
+      const blocks = (batch && batch.valueRanges) || [];
+      const idVals = (blocks[0] && blocks[0].values) || [];
+      const nameVals = nameCol !== idCol ? ((blocks[1] && blocks[1].values) || []) : idVals;
+      const len = Math.max(idVals.length, nameVals.length);
+      let lastFilledOffset = -1;
+      for (let i = 0; i < len; i++) {
+        const idText = String((idVals[i] && idVals[i][0]) || '').trim();
+        const nameText = String((nameVals[i] && nameVals[i][0]) || '').trim();
+        if (!idText && !nameText) continue;
+        populated.push(cursor + i);
+        lastFilledOffset = i;
+      }
+      if (len < span || lastFilledOffset < span - 1) break;
+      cursor = end + 1;
+    }
+    return populated;
+  }
+
+  function readSheetWindow_(ssId, quoted, startRow, endRow) {
+    const a1 = quoted + '!' + startRow + ':' + endRow;
+    let unformattedRes = Sheets.Spreadsheets.Values.get(ssId, a1, {
+      valueRenderOption: 'UNFORMATTED_VALUE',
+      dateTimeRenderOption: 'SERIAL_NUMBER'
+    });
+    let formulaRes = Sheets.Spreadsheets.Values.get(ssId, a1, {
+      valueRenderOption: 'FORMULA'
+    });
+    return {
+      unformattedGrid: (unformattedRes && unformattedRes.values) || [],
+      formulaGrid: (formulaRes && formulaRes.values) || []
+    };
+  }
+
+  function fetchRowWindow(sheetName, schema, startRow, endRow) {
+    if (!isAvailable()) return null;
+    const windowRows = readSheetWindow_(APP_CONFIG.MASTER_SPREADSHEET_ID, quoteSheet_(sheetName), startRow, endRow);
+    return buildRowsFromApiGrids_(schema, windowRows.unformattedGrid, windowRows.formulaGrid, false, startRow);
+  }
+
   function fetchMasterBundle(opts) {
     if (!isAvailable()) return null;
     const forceSchema = Boolean(opts && opts.forceSchema);
@@ -1897,27 +1978,59 @@ const FastSheetReader = (() => {
       const snapRows = (vRanges[1] && vRanges[1].values) || [];
       const userRows = (vRanges[2] && vRanges[2].values) || [];
 
-      let unformattedRes = Sheets.Spreadsheets.Values.get(ssId, qMain, {
-        valueRenderOption: 'UNFORMATTED_VALUE',
-        dateTimeRenderOption: 'SERIAL_NUMBER'
-      });
-      let formulaRes = Sheets.Spreadsheets.Values.get(ssId, qMain, {
-        valueRenderOption: 'FORMULA'
-      });
+      const previewLimit = Math.max(0, Number(opts && opts.previewRows) || 0);
+      let unformattedGrid;
+      let formulaGrid;
+      let gridStartRow = 1;
+      let rowsComplete = true;
+      let nextSheetRow = 0;
+      let lastSheetRow = 0;
 
-      const lastWriteTs = Number(CacheHelper.getRaw(CACHE_KEYS.LAST_WRITE_TS) || 0);
-      if (lastWriteTs > readStartTs) {
-        unformattedRes = Sheets.Spreadsheets.Values.get(ssId, qMain, {
+      if (previewLimit) {
+        const headerRow = topFormatted[APP_CONFIG.ROWS.HEADERS - 1] || [];
+        const probeCols = locateIdAndNameColumns_(headerRow);
+        const populated = probePopulatedRows_(ssId, qMain, probeCols.idCol, probeCols.nameCol);
+        lastSheetRow = populated.length ? populated[populated.length - 1] : 0;
+        const previewEnd = populated.length ? populated[Math.min(populated.length, previewLimit) - 1] : 0;
+        if (previewEnd) {
+          const windowRows = readSheetWindow_(ssId, qMain, APP_CONFIG.ROWS.DATA_START, previewEnd);
+          unformattedGrid = windowRows.unformattedGrid;
+          formulaGrid = windowRows.formulaGrid;
+          gridStartRow = APP_CONFIG.ROWS.DATA_START;
+          const lastWriteTs = Number(CacheHelper.getRaw(CACHE_KEYS.LAST_WRITE_TS) || 0);
+          if (lastWriteTs > readStartTs) {
+            const again = readSheetWindow_(ssId, qMain, APP_CONFIG.ROWS.DATA_START, previewEnd);
+            unformattedGrid = again.unformattedGrid;
+            formulaGrid = again.formulaGrid;
+          }
+        } else {
+          unformattedGrid = [];
+          formulaGrid = [];
+          gridStartRow = APP_CONFIG.ROWS.DATA_START;
+        }
+        rowsComplete = populated.length <= previewLimit;
+        nextSheetRow = previewEnd ? previewEnd + 1 : APP_CONFIG.ROWS.DATA_START;
+      } else {
+        let unformattedRes = Sheets.Spreadsheets.Values.get(ssId, qMain, {
           valueRenderOption: 'UNFORMATTED_VALUE',
           dateTimeRenderOption: 'SERIAL_NUMBER'
         });
-        formulaRes = Sheets.Spreadsheets.Values.get(ssId, qMain, {
+        let formulaRes = Sheets.Spreadsheets.Values.get(ssId, qMain, {
           valueRenderOption: 'FORMULA'
         });
+        const lastWriteTs = Number(CacheHelper.getRaw(CACHE_KEYS.LAST_WRITE_TS) || 0);
+        if (lastWriteTs > readStartTs) {
+          unformattedRes = Sheets.Spreadsheets.Values.get(ssId, qMain, {
+            valueRenderOption: 'UNFORMATTED_VALUE',
+            dateTimeRenderOption: 'SERIAL_NUMBER'
+          });
+          formulaRes = Sheets.Spreadsheets.Values.get(ssId, qMain, {
+            valueRenderOption: 'FORMULA'
+          });
+        }
+        unformattedGrid = (unformattedRes && unformattedRes.values) || [];
+        formulaGrid = (formulaRes && formulaRes.values) || [];
       }
-
-      const unformattedGrid = (unformattedRes && unformattedRes.values) || [];
-      const formulaGrid = (formulaRes && formulaRes.values) || [];
       const { lastCol, merges1Based } = extractMergesAndLastCol_(
         mainSheetObj.merges, topFormatted, unformattedGrid, formulaGrid
       );
@@ -1943,10 +2056,19 @@ const FastSheetReader = (() => {
         // Only open SpreadsheetApp if columns changed or user requested a forced schema refresh
         const ss = SysModule.ensureInitialized(forceSchema);
         const liveSheet = SysModule.resolveMainSheet(ss);
+        const dataValues = gridStartRow === 1
+          ? unformattedGrid.slice(APP_CONFIG.ROWS.DATA_START - 1)
+          : unformattedGrid;
+        const dataFormulas = gridStartRow === 1
+          ? formulaGrid.slice(APP_CONFIG.ROWS.DATA_START - 1)
+          : formulaGrid;
+        // A short first page is not a reliable formula sample. When the schema
+        // has to be rebuilt, let the sheet reader look at up to 60 data rows.
+        const formulaSampleReady = rowsComplete || dataValues.length >= 60;
         schemaPack = SchemaModule.extractSchema(liveSheet, false, {
           forceSchema: true,
-          rawValues: unformattedGrid.slice(APP_CONFIG.ROWS.DATA_START - 1),
-          rawFormulas: formulaGrid.slice(APP_CONFIG.ROWS.DATA_START - 1)
+          rawValues: formulaSampleReady ? dataValues : undefined,
+          rawFormulas: formulaSampleReady ? dataFormulas : undefined
         });
       }
       if (dropdowns && schemaPack.validationSig !== dropdowns.sig) {
@@ -1959,7 +2081,7 @@ const FastSheetReader = (() => {
       }
 
       const { rows, distinct3Digits } = buildRowsFromApiGrids_(
-        schemaPack.schema, unformattedGrid, formulaGrid, false
+        schemaPack.schema, unformattedGrid, formulaGrid, false, gridStartRow
       );
 
       const meta = {
@@ -1976,7 +2098,10 @@ const FastSheetReader = (() => {
         categories: schemaPack.categories,
         missingRoles: schemaPack.missingRoles || [],
         rows,
-        distinct3Digits
+        distinct3Digits,
+        rowsComplete,
+        nextSheetRow,
+        lastSheetRow
       };
 
       CacheHelper.putRaw(CACHE_KEYS.INIT_OK, '1', APP_CONFIG.CACHE_TTL_SECONDS);
@@ -2053,7 +2178,7 @@ const FastSheetReader = (() => {
     }
   }
 
-  return { isAvailable, serialToIsoDate, fetchMasterBundle, fetchSnapshotDataset };
+  return { isAvailable, serialToIsoDate, fetchMasterBundle, fetchSnapshotDataset, fetchRowWindow };
 })();
 
 
@@ -2723,7 +2848,10 @@ function apiBootstrap() {
             categories: cachedLive.categories,
             rows: cachedLive.rows,
             distinct3Digits: cachedLive.distinct3Digits,
-            missingRoles: cachedLive.missingRoles || []
+            missingRoles: cachedLive.missingRoles || [],
+            rowsComplete: cachedLive.rowsComplete !== false,
+            nextSheetRow: cachedLive.nextSheetRow || 0,
+            lastSheetRow: cachedLive.lastSheetRow || 0
           },
           isLiveSynced: false,
           appInfo: {
@@ -2736,10 +2864,14 @@ function apiBootstrap() {
       };
     }
 
-    // 2. Cold path (~2-3.5s): read everything in a single pass via Sheets API v4
-    const fastBundle = FastSheetReader.fetchMasterBundle({ forceSchema: false });
+    // 2. Cold path: first 10 topics, then the client pages the rest
+    const fastBundle = FastSheetReader.fetchMasterBundle({
+      forceSchema: false,
+      previewRows: APP_CONFIG.PREVIEW_ROWS
+    });
     if (fastBundle) {
       const auth = AuthModule.getAuthContext(null, fastBundle.meta.users);
+      const previewDone = fastBundle.liveTab.rowsComplete !== false;
       return {
         ok: true,
         data: {
@@ -2748,7 +2880,7 @@ function apiBootstrap() {
           demoOverride: auth.demoOverride,
           milestones: fastBundle.meta.milestones,
           initialTab: fastBundle.liveTab,
-          isLiveSynced: true,
+          isLiveSynced: previewDone,
           appInfo: {
             spreadsheetTitle: fastBundle.meta.spreadsheetTitle,
             mainSheetName: fastBundle.meta.mainSheetName || APP_CONFIG.MAIN_SHEET_NAME,
@@ -2788,6 +2920,77 @@ function apiBootstrap() {
     };
   } catch (err) {
     console.error('[apiBootstrap]', err);
+    return { ok: false, error: err.message || String(err) };
+  }
+}
+
+function apiLoadMoreRows(opts) {
+  try {
+    const startRow = Math.max(APP_CONFIG.ROWS.DATA_START, Number(opts && opts.startRow) || APP_CONFIG.ROWS.DATA_START);
+    const lastSheetRow = Number(opts && opts.lastSheetRow) || 0;
+    const expectedSig = String((opts && opts.headerSig) || '');
+    const cached = CacheHelper.getJson(CACHE_KEYS.LIVE_TAB);
+    if (!cached || !Array.isArray(cached.schema) || !cached.headerSig) {
+      throw new Error('The first rows are not ready yet. Reload the page.');
+    }
+    if (expectedSig && expectedSig !== cached.headerSig) {
+      throw new Error('Master Sheet columns were modified since you opened the app. Click Refresh.');
+    }
+    if (!lastSheetRow || startRow > lastSheetRow) {
+      cached.rowsComplete = true;
+      cached.nextSheetRow = startRow;
+      CacheHelper.putJson(CACHE_KEYS.LIVE_TAB, cached, APP_CONFIG.LIVE_CACHE_TTL_SECONDS);
+      return {
+        ok: true,
+        data: {
+          rows: [],
+          distinct3Digits: cached.distinct3Digits || [],
+          nextSheetRow: startRow,
+          rowsComplete: true,
+          headerSig: cached.headerSig
+        }
+      };
+    }
+
+    const meta = CacheHelper.getSmallJson(CACHE_KEYS.SYS_META);
+    const sheetName = (meta && meta.mainSheetName) || APP_CONFIG.MAIN_SHEET_NAME;
+    const endRow = Math.min(lastSheetRow, startRow + APP_CONFIG.ROW_CHUNK_ROWS - 1);
+    const windowRows = FastSheetReader.fetchRowWindow(sheetName, cached.schema, startRow, endRow);
+    if (!windowRows) throw new Error('Sheets API is not available.');
+
+    const byRow = {};
+    (cached.rows || []).forEach(row => { byRow[row._row] = row; });
+    (windowRows.rows || []).forEach(row => { byRow[row._row] = row; });
+    const merged = Object.keys(byRow).map(key => byRow[key]);
+    merged.sort((a, b) => a._row - b._row);
+    const distinct = {};
+    (cached.distinct3Digits || []).concat(windowRows.distinct3Digits || []).forEach(code => {
+      if (code) distinct[code] = true;
+    });
+    merged.forEach(row => { if (row._3d) distinct[row._3d] = true; });
+    const distinct3Digits = Object.keys(distinct).sort();
+    const rowsComplete = endRow >= lastSheetRow;
+    const nextSheetRow = endRow + 1;
+    cached.rows = merged;
+    cached.distinct3Digits = distinct3Digits;
+    cached.rowsComplete = rowsComplete;
+    cached.nextSheetRow = nextSheetRow;
+    cached.lastSheetRow = lastSheetRow;
+    cached._cachedAt = Date.now();
+    CacheHelper.putJson(CACHE_KEYS.LIVE_TAB, cached, APP_CONFIG.LIVE_CACHE_TTL_SECONDS);
+
+    return {
+      ok: true,
+      data: {
+        rows: windowRows.rows || [],
+        distinct3Digits,
+        nextSheetRow,
+        rowsComplete,
+        headerSig: cached.headerSig
+      }
+    };
+  } catch (err) {
+    console.error('[apiLoadMoreRows]', err);
     return { ok: false, error: err.message || String(err) };
   }
 }
