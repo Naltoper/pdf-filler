@@ -478,12 +478,14 @@
       width: auto; min-width: 40px; padding: 0 12px;
       font-size: 12px; letter-spacing: 0.04em; color: var(--navy);
     }
+    .marks button.undo, .marks button.undo:hover,
     .undo, .undo:hover {
-      margin: 0; padding: 6px 10px;
+      width: auto; height: auto; min-width: 0; margin: 0; padding: 6px 10px;
       background: #fff; color: var(--navy);
       border: 1px solid var(--line); border-radius: 999px;
-      font-size: 11px; letter-spacing: 0.04em;
+      font-size: 11px; font-weight: 600; letter-spacing: 0.04em; line-height: 1.2;
     }
+    .done-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
     .edit-panel {
       margin-top: 10px; padding: 10px 12px;
       border: 1px solid var(--line); border-radius: 10px; background: #fff;
@@ -1806,7 +1808,8 @@ ___RUN___
           });
           var overflowCount = 0;
           items.forEach(function (item) {
-            if (overflow[item.zone]) {
+            item.overflow = !!overflow[item.zone];
+            if (item.overflow) {
               item.flag = true;
               overflowCount += 1;
             }
@@ -1875,7 +1878,7 @@ ___RUN___
       meta.textContent = bits.join(" · ");
       text.appendChild(main);
       text.appendChild(meta);
-      if (item.flag) {
+      if (item.overflow) {
         var over = document.createElement("p");
         over.className = "overflow-hint";
         over.textContent = "Text may overflow this zone.";
@@ -2177,7 +2180,7 @@ ___RUN___
           row.appendChild(itemText(item));
           row.onclick = function () { showZone(item.zone); };
           var doneActions = document.createElement("div");
-          doneActions.className = "marks";
+          doneActions.className = "done-actions";
           var editDone = document.createElement("button");
           editDone.type = "button";
           editDone.className = "edit-btn";
@@ -2199,7 +2202,10 @@ ___RUN___
             event.stopPropagation();
             clearDecision(item.zone);
           };
-          doneActions.appendChild(editDone);
+          var editWrap = document.createElement("div");
+          editWrap.className = "marks";
+          editWrap.appendChild(editDone);
+          doneActions.appendChild(editWrap);
           doneActions.appendChild(undo);
           row.appendChild(doneActions);
         }

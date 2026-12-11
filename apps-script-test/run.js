@@ -785,7 +785,8 @@ const Run = (function () {
         zone: op.zone, page: z.page, rect: zoneRect(z),
         ref: ans.ref || "", label: ans.label || "", role: op.role || "value",
         kind: op.op, text: op.op === "check" ? "" : (op.text || ""),
-        flag: !!op.flag || !!overflow[op.zone], answer: op.answer
+        flag: !!op.flag || !!overflow[op.zone],
+        overflow: !!overflow[op.zone], answer: op.answer
       });
     });
     (plan.unused || []).forEach(function (zid) {
@@ -794,7 +795,7 @@ const Run = (function () {
       items.push({
         zone: zid, page: z.page, rect: zoneRect(z),
         ref: "", label: "", role: "empty",
-        kind: "empty", text: "", flag: true, answer: -1
+        kind: "empty", text: "", flag: true, overflow: false, answer: -1
       });
     });
     return items;
