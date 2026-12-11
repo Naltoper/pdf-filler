@@ -19,6 +19,8 @@ const Run = (function () {
     check: {title: "À vérifier", popup: [0.55, 0.32, 0.04], fill: [1.0, 0.95, 0.82], border: 1.2},
     error: {title: "À traiter", popup: [0.58, 0.10, 0.08], fill: [1.0, 0.90, 0.90], border: 1.4},
     accepted: {title: "Accepté", popup: [0.05, 0.35, 0.22], fill: [0.86, 0.95, 0.90], border: 1.2},
+    edited: {title: "Modifié", popup: [0.12, 0.30, 0.48], fill: [0.88, 0.94, 0.98], border: 1.2},
+    manual: {title: "Manuel", popup: [0.40, 0.28, 0.06], fill: [1.0, 0.96, 0.86], border: 1.2},
     refused: {title: "Refusé", popup: [0.58, 0.10, 0.08], fill: [1.0, 0.90, 0.90], border: 1.4}
   };
 
@@ -888,10 +890,16 @@ const Run = (function () {
         var fail = failed[ans.index + ":" + op.zone];
         var toCheck = op.flag || over || fail;
         var status = decisionStatus(decisions, op.zone);
+        var d = normalizeDecision(decisions && decisions[op.zone]);
         var lines = [head, "Zone " + op.zone, "Confiance  " + (ans.confidence || "—")];
         var kind;
-        if (status === "accepted" || status === "edited") {
-          lines.push(status === "edited" ? "Statut  modifié" : "Statut  accepté");
+        if (status === "edited") {
+          lines.push("Statut  modifié");
+          if (d && d.op) lines.push("Écriture  " + d.op);
+          if (over) lines.push("• texte trop long pour la zone");
+          kind = "edited";
+        } else if (status === "accepted") {
+          lines.push("Statut  accepté");
           kind = "accepted";
         } else if (status === "refused") {
           lines.push("Statut  refusé");
@@ -925,7 +933,9 @@ const Run = (function () {
       var d = normalizeDecision(decisions && decisions[zid]);
       if (d && (d.status === "edited" || d.status === "accepted")) {
         var manualLines = ["Zone " + zid, "Statut  saisie manuelle"];
-        mark(doc, pages[z.page - 1], expand(zoneRect(z), 1.5), manualLines, "accepted", PDFLib);
+        if (d.op) manualLines.push("Écriture  " + d.op);
+        if (typeof d.text === "string" && d.text) manualLines.push(d.text.slice(0, 80));
+        mark(doc, pages[z.page - 1], expand(zoneRect(z), 1.5), manualLines, "manual", PDFLib);
         return;
       }
       var ctx = Object.keys(z.ctx || {}).filter(function (k) { return z.ctx[k] && k !== "line"; })

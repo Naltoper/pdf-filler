@@ -524,8 +524,11 @@
     .zone-layer.is-yellow-target { pointer-events: auto; cursor: text; }
     .zone-layer.is-yellow-target.is-checkish { cursor: pointer; }
     .zone-layer.is-accepted { border-color: var(--ok); background: rgba(12, 107, 69, 0.28); }
+    .zone-layer.is-edited { border-color: #2a6f97; background: rgba(42, 111, 151, 0.24); }
     .zone-layer.is-refused { border-color: var(--bad); background: rgba(155, 35, 48, 0.28); }
     .zone-layer.is-current { border-color: var(--sky); box-shadow: 0 0 0 6px rgba(0, 169, 224, 0.35); }
+    .rail-row.is-edited { background: #eef5fa; }
+    .overflow-hint { margin: 6px 0 0; color: var(--warn); font-size: 12px; }
     .zone-popover {
       position: fixed; z-index: 40; width: min(280px, calc(100vw - 24px));
       padding: 10px; border: 1px solid var(--line); border-radius: 10px;
@@ -626,6 +629,7 @@
         <div><span class="swatch" style="background:#00a9e0"></span> in review</div>
         <div><span class="swatch" style="background:#f3e2b8"></span> unfilled zone</div>
         <div><span class="swatch" style="background:#b7e4cf"></span> accepted</div>
+        <div><span class="swatch" style="background:#c9dcea"></span> edited</div>
         <div><span class="swatch" style="background:#f3c9c9"></span> refused</div>
       </div>
     </div>
@@ -1800,14 +1804,20 @@ ___RUN___
           (res.results || []).forEach(function (r) {
             if (r && r.overflow && r.op && r.op.zone) overflow[r.op.zone] = 1;
           });
+          var overflowCount = 0;
           items.forEach(function (item) {
-            if (overflow[item.zone]) item.flag = true;
+            if (overflow[item.zone]) {
+              item.flag = true;
+              overflowCount += 1;
+            }
           });
           if (!items.length || typeof pdfjsLib === "undefined") return;
           return renderReviewPages(pages, session.previewBytes, items).then(function () {
             shownZone = null;
             paintHighlight({scroll: false});
-            status.textContent = "Preview updated.";
+            status.textContent = overflowCount
+              ? "Preview updated. " + overflowCount + " zone(s) may overflow."
+              : "Preview updated.";
           });
         }).catch(function (err) {
           status.textContent = "Preview error: " + (err && err.message ? err.message : err);
@@ -1865,6 +1875,12 @@ ___RUN___
       meta.textContent = bits.join(" · ");
       text.appendChild(main);
       text.appendChild(meta);
+      if (item.flag) {
+        var over = document.createElement("p");
+        over.className = "overflow-hint";
+        over.textContent = "Text may overflow this zone.";
+        text.appendChild(over);
+      }
       var source = sourceLine(item);
       if (source) text.appendChild(source);
       return text;
@@ -2214,7 +2230,8 @@ ___RUN___
         var decided = decision === "accepted" || decision === "refused" || decision === "edited";
         layers[i].classList.toggle("is-empty", isEmpty && !decided);
         layers[i].classList.toggle("is-current", id === zone && !(isEmpty && !decided));
-        layers[i].classList.toggle("is-accepted", decision === "accepted" || decision === "edited");
+        layers[i].classList.toggle("is-accepted", decision === "accepted");
+        layers[i].classList.toggle("is-edited", decision === "edited");
         layers[i].classList.toggle("is-refused", decision === "refused");
       }
       bindYellowLayers();
@@ -2354,7 +2371,14 @@ ___RUN___
         btnReview.disabled = false;
       });
     }
-    btnValid.onclick = function () { downloadBuilt("filled", session.stem + "-validated.pdf"); };
+    btnValid.onclick = function () {
+      var pending = pendingItems().length;
+      if (pending) {
+        var msg = pending + " pending will be omitted from the validated PDF. Continue with a partial download?";
+        if (!window.confirm(msg)) return;
+      }
+      downloadBuilt("filled", session.stem + "-validated.pdf");
+    };
     btnReview.onclick = function () { downloadBuilt("review", session.stem + "-decision-review.pdf"); };
     btnFull.onclick = function () {
       saveBlob(session.fullFill || session.filled, session.stem + "-filled.pdf", "application/pdf");
