@@ -798,6 +798,70 @@ const Run = (function () {
     return items;
   }
 
+  // Decisions store: legacy string "accepted"|"refused", or
+  // {status, op?, text?, source?}. Pending = missing key.
+  function normalizeDecision(raw) {
+    if (raw == null) return null;
+    if (typeof raw === "string") {
+      if (raw === "accepted" || raw === "refused" || raw === "edited") return {status: raw};
+      return null;
+    }
+    if (typeof raw !== "object" || Array.isArray(raw)) return null;
+    var status = raw.status;
+    if (status !== "accepted" && status !== "refused" && status !== "edited") return null;
+    var out = {status: status};
+    if (raw.op === "text" || raw.op === "check") out.op = raw.op;
+    if (typeof raw.text === "string") out.text = raw.text;
+    if (raw.source === "review-card" || raw.source === "yellow-zone") out.source = raw.source;
+    return out;
+  }
+
+  function decisionStatus(decisions, zone) {
+    var d = normalizeDecision(decisions && decisions[zone]);
+    return d ? d.status : "pending";
+  }
+
+  function applyDecisionOverrides(planOps, decisions, zones) {
+    var writeOps = [];
+    var used = {};
+    (planOps || []).forEach(function (op) {
+      var d = normalizeDecision(decisions && decisions[op.zone]);
+      if (!d || d.status === "refused") return;
+      if (d.status === "accepted") {
+        writeOps.push(op);
+        used[op.zone] = 1;
+        return;
+      }
+      if (d.status !== "edited") return;
+      var next = {
+        op: (d.op === "text" || d.op === "check") ? d.op : op.op,
+        zone: op.zone,
+        answer: op.answer,
+        role: op.role || "value",
+        flag: !!op.flag
+      };
+      if (next.op === "text") {
+        next.text = typeof d.text === "string" ? d.text : (op.text || "");
+      }
+      writeOps.push(next);
+      used[op.zone] = 1;
+    });
+    Object.keys(decisions || {}).forEach(function (zid) {
+      if (used[zid]) return;
+      var d = normalizeDecision(decisions[zid]);
+      if (!d || d.status !== "edited") return;
+      var z = zones && zones[zid];
+      if (!z) return;
+      var opKind = (d.op === "text" || d.op === "check")
+        ? d.op
+        : (z.kind === "check" ? "check" : "text");
+      var manual = {op: opKind, zone: zid, answer: -1, role: "manual", flag: true};
+      if (opKind === "text") manual.text = typeof d.text === "string" ? d.text : "";
+      writeOps.push(manual);
+    });
+    return writeOps;
+  }
+
   function reviewOn(doc, plan, zmap, fillResults, PDFLib, decisions) {
     checkPlanZones(plan, zmap);
     var zones = {};
@@ -823,13 +887,13 @@ const Run = (function () {
         var over = !!overflow[ans.index + ":" + op.zone];
         var fail = failed[ans.index + ":" + op.zone];
         var toCheck = op.flag || over || fail;
-        var decision = decisions && decisions[op.zone];
+        var status = decisionStatus(decisions, op.zone);
         var lines = [head, "Zone " + op.zone, "Confiance  " + (ans.confidence || "—")];
         var kind;
-        if (decision === "accepted") {
-          lines.push("Statut  accepté");
+        if (status === "accepted" || status === "edited") {
+          lines.push(status === "edited" ? "Statut  modifié" : "Statut  accepté");
           kind = "accepted";
-        } else if (decision === "refused") {
+        } else if (status === "refused") {
           lines.push("Statut  refusé");
           lines.push("Absente du PDF validé.");
           kind = "refused";
@@ -858,6 +922,12 @@ const Run = (function () {
     plan.unused.forEach(function (zid) {
       var z = zones[zid];
       if (!z || !z.page) return;
+      var d = normalizeDecision(decisions && decisions[zid]);
+      if (d && (d.status === "edited" || d.status === "accepted")) {
+        var manualLines = ["Zone " + zid, "Statut  saisie manuelle"];
+        mark(doc, pages[z.page - 1], expand(zoneRect(z), 1.5), manualLines, "accepted", PDFLib);
+        return;
+      }
       var ctx = Object.keys(z.ctx || {}).filter(function (k) { return z.ctx[k] && k !== "line"; })
         .map(function (k) { return k + ": " + z.ctx[k]; }).join(" · ");
       var lines = ["Zone " + zid, "Statut  sans réponse"];
@@ -877,7 +947,8 @@ const Run = (function () {
     var decisions = opts.decisions || {};
     var zones = {};
     zmap.zones.forEach(function (z) { zones[z.id] = z; });
-    var writeOps = plan.ops.filter(function (op) { return decisions[op.zone] !== "refused"; });
+    // Validated PDF: only accepted|edited (+ yellow manual ops). Pending omitted.
+    var writeOps = applyDecisionOverrides(plan.ops, decisions, zones);
     var reviewCopy = opts.decisionReview ? pdfBytes.slice(0) : null;
     var filled = await fillPdf(pdfBytes.slice(0), writeOps, zones, PDFLib, opts.fonts);
     var filledBytes = await filled.doc.save();
@@ -893,7 +964,12 @@ const Run = (function () {
     };
   }
 
-  return {norm: norm, similarity: similarity, validateAnswers: validateAnswers, buildPlan: buildPlan, run: run, formatForGem: formatForGem};
+  return {
+    norm: norm, similarity: similarity, validateAnswers: validateAnswers, buildPlan: buildPlan,
+    run: run, formatForGem: formatForGem,
+    normalizeDecision: normalizeDecision, decisionStatus: decisionStatus,
+    applyDecisionOverrides: applyDecisionOverrides
+  };
 })();
 
 if (typeof module === "object" && module.exports) module.exports = Run;

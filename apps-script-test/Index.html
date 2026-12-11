@@ -647,6 +647,16 @@ function cacheClear() {
     });
   });
 }
+function clearDecisionStorage() {
+  try {
+    var keys = [];
+    for (var i = 0; i < localStorage.length; i++) {
+      var key = localStorage.key(i);
+      if (key && key.indexOf("pdffill-decisions:") === 0) keys.push(key);
+    }
+    keys.forEach(function (key) { localStorage.removeItem(key); });
+  } catch (err) {}
+}
 function bytesOf(value) {
   if (value instanceof ArrayBuffer) return value.slice(0);
   var view = value instanceof Uint8Array ? value : new Uint8Array(value);
@@ -891,6 +901,7 @@ function clearPage() {
 }
 function onResetClick() {
   if (!window.confirm("Clear the files kept in this browser?")) return;
+  clearDecisionStorage();
   cacheClear().then(clearPage).catch(function (err) {
     setStatus("Error: " + (err && err.message ? err.message : err));
   });
@@ -3261,6 +3272,70 @@ const Run = (function () {
     return items;
   }
 
+  // Decisions store: legacy string "accepted"|"refused", or
+  // {status, op?, text?, source?}. Pending = missing key.
+  function normalizeDecision(raw) {
+    if (raw == null) return null;
+    if (typeof raw === "string") {
+      if (raw === "accepted" || raw === "refused" || raw === "edited") return {status: raw};
+      return null;
+    }
+    if (typeof raw !== "object" || Array.isArray(raw)) return null;
+    var status = raw.status;
+    if (status !== "accepted" && status !== "refused" && status !== "edited") return null;
+    var out = {status: status};
+    if (raw.op === "text" || raw.op === "check") out.op = raw.op;
+    if (typeof raw.text === "string") out.text = raw.text;
+    if (raw.source === "review-card" || raw.source === "yellow-zone") out.source = raw.source;
+    return out;
+  }
+
+  function decisionStatus(decisions, zone) {
+    var d = normalizeDecision(decisions && decisions[zone]);
+    return d ? d.status : "pending";
+  }
+
+  function applyDecisionOverrides(planOps, decisions, zones) {
+    var writeOps = [];
+    var used = {};
+    (planOps || []).forEach(function (op) {
+      var d = normalizeDecision(decisions && decisions[op.zone]);
+      if (!d || d.status === "refused") return;
+      if (d.status === "accepted") {
+        writeOps.push(op);
+        used[op.zone] = 1;
+        return;
+      }
+      if (d.status !== "edited") return;
+      var next = {
+        op: (d.op === "text" || d.op === "check") ? d.op : op.op,
+        zone: op.zone,
+        answer: op.answer,
+        role: op.role || "value",
+        flag: !!op.flag
+      };
+      if (next.op === "text") {
+        next.text = typeof d.text === "string" ? d.text : (op.text || "");
+      }
+      writeOps.push(next);
+      used[op.zone] = 1;
+    });
+    Object.keys(decisions || {}).forEach(function (zid) {
+      if (used[zid]) return;
+      var d = normalizeDecision(decisions[zid]);
+      if (!d || d.status !== "edited") return;
+      var z = zones && zones[zid];
+      if (!z) return;
+      var opKind = (d.op === "text" || d.op === "check")
+        ? d.op
+        : (z.kind === "check" ? "check" : "text");
+      var manual = {op: opKind, zone: zid, answer: -1, role: "manual", flag: true};
+      if (opKind === "text") manual.text = typeof d.text === "string" ? d.text : "";
+      writeOps.push(manual);
+    });
+    return writeOps;
+  }
+
   function reviewOn(doc, plan, zmap, fillResults, PDFLib, decisions) {
     checkPlanZones(plan, zmap);
     var zones = {};
@@ -3286,13 +3361,13 @@ const Run = (function () {
         var over = !!overflow[ans.index + ":" + op.zone];
         var fail = failed[ans.index + ":" + op.zone];
         var toCheck = op.flag || over || fail;
-        var decision = decisions && decisions[op.zone];
+        var status = decisionStatus(decisions, op.zone);
         var lines = [head, "Zone " + op.zone, "Confiance  " + (ans.confidence || "—")];
         var kind;
-        if (decision === "accepted") {
-          lines.push("Statut  accepté");
+        if (status === "accepted" || status === "edited") {
+          lines.push(status === "edited" ? "Statut  modifié" : "Statut  accepté");
           kind = "accepted";
-        } else if (decision === "refused") {
+        } else if (status === "refused") {
           lines.push("Statut  refusé");
           lines.push("Absente du PDF validé.");
           kind = "refused";
@@ -3321,6 +3396,12 @@ const Run = (function () {
     plan.unused.forEach(function (zid) {
       var z = zones[zid];
       if (!z || !z.page) return;
+      var d = normalizeDecision(decisions && decisions[zid]);
+      if (d && (d.status === "edited" || d.status === "accepted")) {
+        var manualLines = ["Zone " + zid, "Statut  saisie manuelle"];
+        mark(doc, pages[z.page - 1], expand(zoneRect(z), 1.5), manualLines, "accepted", PDFLib);
+        return;
+      }
       var ctx = Object.keys(z.ctx || {}).filter(function (k) { return z.ctx[k] && k !== "line"; })
         .map(function (k) { return k + ": " + z.ctx[k]; }).join(" · ");
       var lines = ["Zone " + zid, "Statut  sans réponse"];
@@ -3340,7 +3421,8 @@ const Run = (function () {
     var decisions = opts.decisions || {};
     var zones = {};
     zmap.zones.forEach(function (z) { zones[z.id] = z; });
-    var writeOps = plan.ops.filter(function (op) { return decisions[op.zone] !== "refused"; });
+    // Validated PDF: only accepted|edited (+ yellow manual ops). Pending omitted.
+    var writeOps = applyDecisionOverrides(plan.ops, decisions, zones);
     var reviewCopy = opts.decisionReview ? pdfBytes.slice(0) : null;
     var filled = await fillPdf(pdfBytes.slice(0), writeOps, zones, PDFLib, opts.fonts);
     var filledBytes = await filled.doc.save();
@@ -3356,7 +3438,12 @@ const Run = (function () {
     };
   }
 
-  return {norm: norm, similarity: similarity, validateAnswers: validateAnswers, buildPlan: buildPlan, run: run, formatForGem: formatForGem};
+  return {
+    norm: norm, similarity: similarity, validateAnswers: validateAnswers, buildPlan: buildPlan,
+    run: run, formatForGem: formatForGem,
+    normalizeDecision: normalizeDecision, decisionStatus: decisionStatus,
+    applyDecisionOverrides: applyDecisionOverrides
+  };
 })();
 
 if (typeof module === "object" && module.exports) module.exports = Run;
@@ -3590,16 +3677,45 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     });
   }
 
+  function normalizeDecision(raw) {
+    if (typeof Run !== "undefined" && Run.normalizeDecision) return Run.normalizeDecision(raw);
+    if (raw == null) return null;
+    if (typeof raw === "string") {
+      if (raw === "accepted" || raw === "refused" || raw === "edited") return {status: raw};
+      return null;
+    }
+    if (typeof raw !== "object" || Array.isArray(raw)) return null;
+    if (raw.status !== "accepted" && raw.status !== "refused" && raw.status !== "edited") return null;
+    var out = {status: raw.status};
+    if (raw.op === "text" || raw.op === "check") out.op = raw.op;
+    if (typeof raw.text === "string") out.text = raw.text;
+    if (raw.source === "review-card" || raw.source === "yellow-zone") out.source = raw.source;
+    return out;
+  }
   function loadDecisions(mapId) {
     try {
       var raw = localStorage.getItem("pdffill-decisions:" + mapId);
       var parsed = raw ? JSON.parse(raw) : {};
-      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+      var out = {};
+      var dirty = false;
+      Object.keys(parsed).forEach(function (zone) {
+        var value = parsed[zone];
+        var normalized = normalizeDecision(value);
+        if (!normalized) { dirty = true; return; }
+        if (typeof value === "string") dirty = true;
+        out[zone] = normalized;
+      });
+      if (dirty) saveDecisions(mapId, out);
+      return out;
     } catch (err) { return {}; }
   }
   function saveDecisions(mapId, decisions) {
     try { localStorage.setItem("pdffill-decisions:" + mapId, JSON.stringify(decisions)); }
     catch (err) {}
+  }
+  function decisionRecord(zone, decisions) {
+    return normalizeDecision(decisions && decisions[zone]);
   }
   function drawReviewPage(doc, n, view, pageItems) {
     return doc.getPage(n).then(function (page) {
@@ -3672,8 +3788,13 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     });
     var decisions = loadDecisions(mapId);
     Object.keys(decisions).forEach(function (zone) {
-      if (!known[zone] || (decisions[zone] !== "accepted" && decisions[zone] !== "refused")) delete decisions[zone];
+      var rec = decisionRecord(zone, decisions);
+      if (!rec) { delete decisions[zone]; return; }
+      var keepWritten = known[zone] && (rec.status === "accepted" || rec.status === "refused" || rec.status === "edited");
+      var keepManual = emptyZones[zone] && rec.status === "edited";
+      if (!keepWritten && !keepManual) delete decisions[zone];
     });
+    saveDecisions(mapId, decisions);
     root.innerHTML = "";
     var stage = document.createElement("div");
     stage.className = "review-stage";
@@ -3734,10 +3855,20 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     var shownZone = null;
     var workIndex = 0;
     var lookId = null;
-    function decisionOf(zone) { return decisions[zone] || "pending"; }
+    function decisionOf(zone) {
+      var rec = decisionRecord(zone, decisions);
+      return rec ? rec.status : "pending";
+    }
     function pendingItems() {
       return items.filter(function (item) {
         return item.kind !== "empty" && decisionOf(item.zone) === "pending";
+      });
+    }
+    function doneItems() {
+      return items.filter(function (item) {
+        var status = decisionOf(item.zone);
+        if (item.kind === "empty") return status === "edited" || status === "accepted";
+        return status !== "pending";
       });
     }
     function currentItem() {
@@ -3802,17 +3933,20 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     }
     function paintRail() {
       var pending = pendingItems();
-      var done = items.filter(function (item) {
-        return item.kind !== "empty" && decisionOf(item.zone) !== "pending";
-      });
-      var accepted = 0, refused = 0, i;
+      var done = doneItems();
+      var accepted = 0, refused = 0, edited = 0, i;
       for (i = 0; i < done.length; i++) {
-        if (decisionOf(done[i].zone) === "accepted") accepted += 1;
+        var st = decisionOf(done[i].zone);
+        if (st === "accepted") accepted += 1;
+        else if (st === "edited") edited += 1;
         else refused += 1;
       }
       var writtenCount = items.filter(function (item) { return item.kind !== "empty"; }).length;
+      var parts = [pending.length + " to review", accepted + " accepted"];
+      if (edited) parts.push(edited + " edited");
+      parts.push(refused + " refused");
       count.textContent = writtenCount
-        ? pending.length + " to review · " + accepted + " accepted · " + refused + " refused"
+        ? parts.join(" · ")
         : "No written answer to review.";
       btnAcceptAll.disabled = !pending.length;
       btnRefuseAll.disabled = !pending.length;
@@ -3870,14 +4004,15 @@ if (typeof module === "object" && module.exports) module.exports = Run;
         rail.appendChild(none);
       }
       done.forEach(function (item) {
+        var status = decisionOf(item.zone);
         var row = document.createElement("div");
-        row.className = "rail-row rail-done is-" + decisionOf(item.zone) + (lookId === item.zone ? " is-looking" : "");
+        row.className = "rail-row rail-done is-" + status + (lookId === item.zone ? " is-looking" : "");
         row.appendChild(itemText(item));
         row.onclick = function () { showZone(item.zone); };
         var undo = document.createElement("button");
         undo.type = "button";
         undo.className = "undo";
-        undo.textContent = decisionOf(item.zone) === "accepted" ? "✓ Undo" : "✕ Undo";
+        undo.textContent = status === "refused" ? "✕ Undo" : (status === "edited" ? "✎ Undo" : "✓ Undo");
         undo.onclick = function (event) {
           event.stopPropagation();
           clearDecision(item.zone);
@@ -3907,10 +4042,11 @@ if (typeof module === "object" && module.exports) module.exports = Run;
         var id = layers[i].getAttribute("data-zone");
         var decision = decisionOf(id);
         var isEmpty = !!emptyZones[id];
-        layers[i].classList.toggle("is-empty", isEmpty && decision !== "accepted" && decision !== "refused");
-        layers[i].classList.toggle("is-current", id === zone && !isEmpty);
-        layers[i].classList.toggle("is-accepted", !isEmpty && decision === "accepted");
-        layers[i].classList.toggle("is-refused", !isEmpty && decision === "refused");
+        var decided = decision === "accepted" || decision === "refused" || decision === "edited";
+        layers[i].classList.toggle("is-empty", isEmpty && !decided);
+        layers[i].classList.toggle("is-current", id === zone && !(isEmpty && !decided));
+        layers[i].classList.toggle("is-accepted", decision === "accepted" || decision === "edited");
+        layers[i].classList.toggle("is-refused", decision === "refused");
       }
       var layer = zone ? root.querySelector('.zone-layer[data-zone="' + zone + '"]') : null;
       if (!layer || zone === shownZone) return;
@@ -3919,7 +4055,7 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       if (layer.scrollIntoView) layer.scrollIntoView({block: "center", behavior: "smooth"});
     }
     function setDecision(zone, next) {
-      decisions[zone] = next;
+      decisions[zone] = {status: next};
       saveDecisions(mapId, decisions);
       lookId = null;
       shownZone = null;
@@ -3931,7 +4067,10 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     function decideAllRemaining(next) {
       var pending = pendingItems();
       if (!pending.length) return;
-      pending.forEach(function (item) { decisions[item.zone] = next; });
+      pending.forEach(function (item) {
+        if (decisionOf(item.zone) === "edited") return;
+        decisions[item.zone] = {status: next};
+      });
       saveDecisions(mapId, decisions);
       lookId = null;
       shownZone = null;
