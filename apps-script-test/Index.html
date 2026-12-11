@@ -457,8 +457,15 @@
     .rail-upcoming:hover, .rail-row.is-looking { background: #e5f6fc; }
     .rail-done { cursor: pointer; }
     .rail-row.is-refused .rail-title { color: var(--bad); text-decoration: line-through; }
+    .rail-row.is-edited .rail-title { color: var(--navy); }
+    .edit-badge {
+      display: inline-block; margin-left: 6px; padding: 1px 6px;
+      border-radius: 999px; background: rgba(0, 32, 91, 0.1);
+      color: var(--navy); font-size: 10px; font-weight: 700; letter-spacing: 0.04em;
+      text-transform: uppercase; vertical-align: middle;
+    }
     .rail-empty { margin: 0; padding: 8px 14px 14px; color: var(--muted); font-size: 13px; }
-    .marks { display: flex; gap: 8px; }
+    .marks { display: flex; gap: 8px; flex-wrap: wrap; }
     .marks button, .marks button:hover {
       width: 40px; height: 40px; margin: 0; padding: 0;
       border-radius: 999px; border: 1px solid var(--line);
@@ -467,11 +474,44 @@
     }
     .marks button.on-yes, .marks button.on-yes:hover { background: var(--ok); color: #fff; border-color: var(--ok); }
     .marks button.on-no, .marks button.on-no:hover { background: var(--bad); color: #fff; border-color: var(--bad); }
+    .marks button.edit-btn, .marks button.edit-btn:hover {
+      width: auto; min-width: 40px; padding: 0 12px;
+      font-size: 12px; letter-spacing: 0.04em; color: var(--navy);
+    }
     .undo, .undo:hover {
       margin: 0; padding: 6px 10px;
       background: #fff; color: var(--navy);
       border: 1px solid var(--line); border-radius: 999px;
       font-size: 11px; letter-spacing: 0.04em;
+    }
+    .edit-panel {
+      margin-top: 10px; padding: 10px 12px;
+      border: 1px solid var(--line); border-radius: 10px; background: #fff;
+      display: grid; gap: 8px;
+    }
+    .edit-modes { display: flex; gap: 6px; flex-wrap: wrap; }
+    .edit-modes button, .edit-modes button:hover {
+      margin: 0; padding: 6px 10px; border-radius: 999px;
+      border: 1px solid var(--line); background: #fff; color: var(--muted);
+      font-size: 12px; letter-spacing: 0.02em;
+    }
+    .edit-modes button.on, .edit-modes button.on:hover {
+      background: var(--navy); color: #fff; border-color: var(--navy);
+    }
+    .edit-panel textarea {
+      width: 100%; min-height: 72px; resize: vertical;
+      border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+      font: inherit; color: var(--ink); box-sizing: border-box;
+    }
+    .edit-hint { margin: 0; color: var(--muted); font-size: 12px; }
+    .edit-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .edit-actions button, .edit-actions button:hover {
+      margin: 0; padding: 7px 12px; border-radius: 999px;
+      border: 1px solid var(--line); background: var(--navy); color: #fff;
+      font-size: 12px; letter-spacing: 0.04em;
+    }
+    .edit-actions button.ghost, .edit-actions button.ghost:hover {
+      background: #fff; color: var(--navy);
     }
     .zone-layer {
       position: absolute; box-sizing: border-box; pointer-events: none;
@@ -3421,8 +3461,11 @@ const Run = (function () {
     var decisions = opts.decisions || {};
     var zones = {};
     zmap.zones.forEach(function (z) { zones[z.id] = z; });
-    // Validated PDF: only accepted|edited (+ yellow manual ops). Pending omitted.
-    var writeOps = applyDecisionOverrides(plan.ops, decisions, zones);
+    // Full fill when decisions omitted (initial preview). When decisions are
+    // passed (even {}), only accepted|edited (+ yellow manual ops) are written.
+    var writeOps = Object.prototype.hasOwnProperty.call(opts, "decisions")
+      ? applyDecisionOverrides(plan.ops, decisions, zones)
+      : plan.ops.slice();
     var reviewCopy = opts.decisionReview ? pdfBytes.slice(0) : null;
     var filled = await fillPdf(pdfBytes.slice(0), writeOps, zones, PDFLib, opts.fonts);
     var filledBytes = await filled.doc.save();
@@ -3855,6 +3898,10 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     var shownZone = null;
     var workIndex = 0;
     var lookId = null;
+    var editingZone = null;
+    var previewTimer = null;
+    var previewBusy = false;
+    if (!session.fullFill) session.fullFill = session.filled;
     function decisionOf(zone) {
       var rec = decisionRecord(zone, decisions);
       return rec ? rec.status : "pending";
@@ -3870,6 +3917,63 @@ if (typeof module === "object" && module.exports) module.exports = Run;
         if (item.kind === "empty") return status === "edited" || status === "accepted";
         return status !== "pending";
       });
+    }
+    function displayKind(item) {
+      var rec = decisionRecord(item.zone, decisions);
+      if (rec && (rec.op === "text" || rec.op === "check")) return rec.op;
+      return item.kind === "check" ? "check" : "text";
+    }
+    function displayText(item) {
+      var rec = decisionRecord(item.zone, decisions);
+      if (rec && rec.status === "edited" && typeof rec.text === "string") return rec.text;
+      return item.text || "";
+    }
+    function titleFor(item) {
+      return displayKind(item) === "check" ? "Checked box" : displayText(item);
+    }
+    function setPreviewButtons(disabled) {
+      btnValid.disabled = disabled;
+      btnReview.disabled = disabled;
+      btnAcceptAll.disabled = disabled || !pendingItems().length;
+      btnRefuseAll.disabled = disabled || !pendingItems().length;
+      btnResetChoices.disabled = disabled;
+    }
+    function regeneratePreview(immediate) {
+      if (previewTimer) { clearTimeout(previewTimer); previewTimer = null; }
+      var delay = immediate ? 0 : 350;
+      previewTimer = setTimeout(function () {
+        previewTimer = null;
+        if (previewBusy || typeof Run === "undefined" || typeof PDFLib === "undefined") return;
+        previewBusy = true;
+        setPreviewButtons(true);
+        status.textContent = "Updating preview…";
+        Run.run(session.blank.slice(0), session.zmap, session.answers, PDFLib, {decisions: decisions}).then(function (res) {
+          if (res.errors && res.errors.length) {
+            status.textContent = res.errors[0];
+            return;
+          }
+          session.previewBytes = res.filled;
+          var overflow = {};
+          (res.results || []).forEach(function (r) {
+            if (r && r.overflow && r.op && r.op.zone) overflow[r.op.zone] = 1;
+          });
+          items.forEach(function (item) {
+            if (overflow[item.zone]) item.flag = true;
+          });
+          if (!items.length || typeof pdfjsLib === "undefined") return;
+          return renderReviewPages(pages, session.previewBytes, items).then(function () {
+            shownZone = null;
+            paintHighlight({scroll: false});
+            status.textContent = "Preview updated.";
+          });
+        }).catch(function (err) {
+          status.textContent = "Preview error: " + (err && err.message ? err.message : err);
+        }).then(function () {
+          previewBusy = false;
+          setPreviewButtons(false);
+          paintRail();
+        });
+      }, delay);
     }
     function currentItem() {
       var pending = pendingItems();
@@ -3899,14 +4003,21 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       var text = document.createElement("div");
       var main = document.createElement("p");
       main.className = "rail-title";
-      main.textContent = item.kind === "check" ? "Checked box" : item.text;
+      main.textContent = titleFor(item);
+      if (decisionOf(item.zone) === "edited") {
+        var badge = document.createElement("span");
+        badge.className = "edit-badge";
+        badge.textContent = "edited";
+        main.appendChild(badge);
+      }
       var meta = document.createElement("p");
       meta.className = "meta";
       var bits = [];
       if (item.ref) bits.push(item.ref);
       if (item.label) bits.push(item.label);
       bits.push(item.zone);
-      if (item.role && item.role !== "value") bits.push(item.role);
+      if (item.role && item.role !== "value" && item.role !== "manual") bits.push(item.role);
+      if (item.role === "manual" || (item.kind === "empty" && decisionOf(item.zone) === "edited")) bits.push("manual");
       if (item.flag) bits.push("to check");
       meta.textContent = bits.join(" · ");
       text.appendChild(main);
@@ -3915,7 +4026,8 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       if (source) text.appendChild(source);
       return text;
     }
-    function choiceButtons(zone) {
+    function choiceButtons(item) {
+      var zone = item.zone;
       var box = document.createElement("div");
       box.className = "marks";
       [["accepted", "✓", "Accept"], ["refused", "✕", "Refuse"]].forEach(function (spec) {
@@ -3923,13 +4035,91 @@ if (typeof module === "object" && module.exports) module.exports = Run;
         button.type = "button";
         button.textContent = spec[1];
         button.setAttribute("aria-label", spec[2] + " " + zone);
+        button.disabled = previewBusy;
         button.onclick = function (event) {
           event.stopPropagation();
+          if (editingZone === zone) editingZone = null;
           setDecision(zone, spec[0]);
         };
         box.appendChild(button);
       });
+      var edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "edit-btn";
+      edit.textContent = editingZone === zone ? "Close" : "Edit";
+      edit.setAttribute("aria-label", "Edit " + zone);
+      edit.disabled = previewBusy;
+      edit.onclick = function (event) {
+        event.stopPropagation();
+        editingZone = editingZone === zone ? null : zone;
+        paintRail();
+      };
+      box.appendChild(edit);
       return box;
+    }
+    function buildEditPanel(item) {
+      var panel = document.createElement("div");
+      panel.className = "edit-panel";
+      panel.onclick = function (event) { event.stopPropagation(); };
+      var kind = displayKind(item);
+      var modes = document.createElement("div");
+      modes.className = "edit-modes";
+      var modeText = document.createElement("button");
+      modeText.type = "button";
+      modeText.textContent = "Text";
+      var modeCheck = document.createElement("button");
+      modeCheck.type = "button";
+      modeCheck.textContent = "Checkbox tick";
+      var ta = document.createElement("textarea");
+      ta.value = displayText(item);
+      ta.setAttribute("aria-label", "Edited text for " + item.zone);
+      var hint = document.createElement("p");
+      hint.className = "edit-hint";
+      hint.textContent = "Will draw an X in the zone";
+      function syncMode() {
+        modeText.className = kind === "text" ? "on" : "";
+        modeCheck.className = kind === "check" ? "on" : "";
+        ta.hidden = kind !== "text";
+        hint.hidden = kind !== "check";
+      }
+      modeText.onclick = function () { kind = "text"; syncMode(); ta.focus(); };
+      modeCheck.onclick = function () { kind = "check"; syncMode(); };
+      syncMode();
+      modes.appendChild(modeText);
+      modes.appendChild(modeCheck);
+      var actions = document.createElement("div");
+      actions.className = "edit-actions";
+      var save = document.createElement("button");
+      save.type = "button";
+      save.textContent = "Save";
+      save.disabled = previewBusy;
+      save.onclick = function () {
+        var next = {status: "edited", op: kind, source: "review-card"};
+        if (kind === "text") next.text = ta.value;
+        decisions[item.zone] = next;
+        saveDecisions(mapId, decisions);
+        editingZone = null;
+        lookId = null;
+        shownZone = null;
+        paintRail();
+        regeneratePreview(true);
+      };
+      var cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "ghost";
+      cancel.textContent = "Cancel";
+      cancel.onclick = function () {
+        editingZone = null;
+        paintRail();
+      };
+      actions.appendChild(save);
+      actions.appendChild(cancel);
+      panel.appendChild(modes);
+      panel.appendChild(ta);
+      panel.appendChild(hint);
+      panel.appendChild(actions);
+      setTimeout(function () { if (kind === "text") ta.focus(); }, 0);
+      return panel;
     }
     function paintRail() {
       var pending = pendingItems();
@@ -3973,9 +4163,9 @@ if (typeof module === "object" && module.exports) module.exports = Run;
             head.className = "rail-current-head";
             var value = document.createElement("p");
             value.className = "rail-title";
-            value.textContent = item.kind === "check" ? "Checked box" : item.text;
+            value.textContent = titleFor(item);
             head.appendChild(value);
-            head.appendChild(choiceButtons(item.zone));
+            head.appendChild(choiceButtons(item));
             row.appendChild(head);
             var meta = document.createElement("p");
             meta.className = "meta";
@@ -3989,6 +4179,7 @@ if (typeof module === "object" && module.exports) module.exports = Run;
             row.appendChild(meta);
             var currentSource = sourceLine(item);
             if (currentSource) row.appendChild(currentSource);
+            if (editingZone === item.zone) row.appendChild(buildEditPanel(item));
           } else row.appendChild(itemText(item));
           rail.appendChild(row);
         });
@@ -4007,17 +4198,64 @@ if (typeof module === "object" && module.exports) module.exports = Run;
         var status = decisionOf(item.zone);
         var row = document.createElement("div");
         row.className = "rail-row rail-done is-" + status + (lookId === item.zone ? " is-looking" : "");
-        row.appendChild(itemText(item));
-        row.onclick = function () { showZone(item.zone); };
-        var undo = document.createElement("button");
-        undo.type = "button";
-        undo.className = "undo";
-        undo.textContent = status === "refused" ? "✕ Undo" : (status === "edited" ? "✎ Undo" : "✓ Undo");
-        undo.onclick = function (event) {
-          event.stopPropagation();
-          clearDecision(item.zone);
-        };
-        row.appendChild(undo);
+        if (editingZone === item.zone) {
+          var doneHead = document.createElement("div");
+          doneHead.className = "rail-current-head";
+          var doneTitleText = document.createElement("p");
+          doneTitleText.className = "rail-title";
+          doneTitleText.textContent = titleFor(item);
+          if (status === "edited") {
+            var doneBadge = document.createElement("span");
+            doneBadge.className = "edit-badge";
+            doneBadge.textContent = "edited";
+            doneTitleText.appendChild(doneBadge);
+          }
+          doneHead.appendChild(doneTitleText);
+          var doneMarks = document.createElement("div");
+          doneMarks.className = "marks";
+          var doneEdit = document.createElement("button");
+          doneEdit.type = "button";
+          doneEdit.className = "edit-btn";
+          doneEdit.textContent = "Close";
+          doneEdit.onclick = function (event) {
+            event.stopPropagation();
+            editingZone = null;
+            paintRail();
+          };
+          doneMarks.appendChild(doneEdit);
+          doneHead.appendChild(doneMarks);
+          row.appendChild(doneHead);
+          row.appendChild(buildEditPanel(item));
+        } else {
+          row.appendChild(itemText(item));
+          row.onclick = function () { showZone(item.zone); };
+          var doneActions = document.createElement("div");
+          doneActions.className = "marks";
+          var editDone = document.createElement("button");
+          editDone.type = "button";
+          editDone.className = "edit-btn";
+          editDone.textContent = "Edit";
+          editDone.disabled = previewBusy;
+          editDone.onclick = function (event) {
+            event.stopPropagation();
+            editingZone = item.zone;
+            lookId = item.zone;
+            paintRail();
+            paintHighlight();
+          };
+          var undo = document.createElement("button");
+          undo.type = "button";
+          undo.className = "undo";
+          undo.textContent = status === "refused" ? "✕ Undo" : (status === "edited" ? "✎ Undo" : "✓ Undo");
+          undo.disabled = previewBusy;
+          undo.onclick = function (event) {
+            event.stopPropagation();
+            clearDecision(item.zone);
+          };
+          doneActions.appendChild(editDone);
+          doneActions.appendChild(undo);
+          row.appendChild(doneActions);
+        }
         rail.appendChild(row);
       });
     }
@@ -4057,12 +4295,14 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     function setDecision(zone, next) {
       decisions[zone] = {status: next};
       saveDecisions(mapId, decisions);
+      if (editingZone === zone) editingZone = null;
       lookId = null;
       shownZone = null;
       var pending = pendingItems();
       if (workIndex >= pending.length) workIndex = Math.max(0, pending.length - 1);
       paintRail();
       paintHighlight();
+      regeneratePreview();
     }
     function decideAllRemaining(next) {
       var pending = pendingItems();
@@ -4072,6 +4312,7 @@ if (typeof module === "object" && module.exports) module.exports = Run;
         decisions[item.zone] = {status: next};
       });
       saveDecisions(mapId, decisions);
+      editingZone = null;
       lookId = null;
       shownZone = null;
       workIndex = 0;
@@ -4080,6 +4321,7 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       status.textContent = next === "accepted"
         ? "Accepted all remaining answers (" + pending.length + ")."
         : "Refused all remaining answers (" + pending.length + ").";
+      regeneratePreview(true);
     }
     function typingTarget(el) {
       if (!el) return false;
@@ -4104,6 +4346,7 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       if (!root || root.hidden) return;
       if (event.defaultPrevented) return;
       if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (editingZone || previewBusy) return;
       if (typingTarget(event.target) || typingTarget(document.activeElement)) return;
       if (buttonTarget(event.target) || buttonTarget(document.activeElement)) return;
       if (modalOpen()) return;
@@ -4129,6 +4372,7 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     function clearDecision(zone) {
       delete decisions[zone];
       saveDecisions(mapId, decisions);
+      if (editingZone === zone) editingZone = null;
       lookId = null;
       shownZone = null;
       var pending = pendingItems();
@@ -4138,16 +4382,19 @@ if (typeof module === "object" && module.exports) module.exports = Run;
       }
       paintRail();
       paintHighlight();
+      regeneratePreview(true);
     }
     function resetAllChoices() {
       decisions = {};
       saveDecisions(mapId, decisions);
+      editingZone = null;
       lookId = null;
       shownZone = null;
       workIndex = 0;
       paintRail();
       paintHighlight();
-      status.textContent = "All accept / refuse choices were cleared. Every written answer is back to review.";
+      status.textContent = "All accept / refuse / edit choices were cleared. Every written answer is back to review.";
+      regeneratePreview(true);
     }
     window.__paintReviewRail = function () {
       paintRail();
@@ -4173,7 +4420,9 @@ if (typeof module === "object" && module.exports) module.exports = Run;
     }
     btnValid.onclick = function () { downloadBuilt("filled", session.stem + "-validated.pdf"); };
     btnReview.onclick = function () { downloadBuilt("review", session.stem + "-decision-review.pdf"); };
-    btnFull.onclick = function () { saveBlob(session.filled, session.stem + "-filled.pdf", "application/pdf"); };
+    btnFull.onclick = function () {
+      saveBlob(session.fullFill || session.filled, session.stem + "-filled.pdf", "application/pdf");
+    };
     btnAcceptAll.onclick = function () { decideAllRemaining("accepted"); };
     btnRefuseAll.onclick = function () {
       var pending = pendingItems();

@@ -947,8 +947,11 @@ const Run = (function () {
     var decisions = opts.decisions || {};
     var zones = {};
     zmap.zones.forEach(function (z) { zones[z.id] = z; });
-    // Validated PDF: only accepted|edited (+ yellow manual ops). Pending omitted.
-    var writeOps = applyDecisionOverrides(plan.ops, decisions, zones);
+    // Full fill when decisions omitted (initial preview). When decisions are
+    // passed (even {}), only accepted|edited (+ yellow manual ops) are written.
+    var writeOps = Object.prototype.hasOwnProperty.call(opts, "decisions")
+      ? applyDecisionOverrides(plan.ops, decisions, zones)
+      : plan.ops.slice();
     var reviewCopy = opts.decisionReview ? pdfBytes.slice(0) : null;
     var filled = await fillPdf(pdfBytes.slice(0), writeOps, zones, PDFLib, opts.fonts);
     var filledBytes = await filled.doc.save();
