@@ -4,3 +4,4 @@ jobs/*/out/
 jobs/*/zones/
 apps-script-test/vendor/
 apps-script-test/out/
+apps-script-test/Index.local.html
