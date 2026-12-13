@@ -2955,13 +2955,18 @@ bootLibs();
       if (!root || root.hidden) return;
       if (event.defaultPrevented) return;
       if (event.altKey || event.ctrlKey || event.metaKey) return;
+      var key = event.key || "";
+      if (key === "Escape" && popoverEl) {
+        event.preventDefault();
+        closePopover();
+        return;
+      }
       if (editingZone || manualZone || popoverEl || previewBusy) return;
       if (typingTarget(event.target) || typingTarget(document.activeElement)) return;
       if (buttonTarget(event.target) || buttonTarget(document.activeElement)) return;
       if (modalOpen()) return;
       var current = currentItem();
       if (!current) return;
-      var key = event.key || "";
       if (key === "Enter") {
         event.preventDefault();
         setDecision(current.zone, "accepted");
