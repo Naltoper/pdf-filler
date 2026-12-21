@@ -44,6 +44,11 @@ function testDecisions() {
   assert(write.some(function (o) { return o.zone === "Z9" && o.op === "check" && o.role === "manual"; }), "yellow check");
   assert(write.some(function (o) { return o.zone === "Z10" && o.op === "text" && o.text === "manual"; }), "yellow text");
   assert(Run.applyDecisionOverrides(planOps, {}, zones).length === 0, "empty decisions write none");
+  const preview = Run.applyDecisionOverrides(planOps, decisions, zones, true);
+  assert(preview.some(function (o) { return o.zone === "Z4" && o.text === "pending"; }), "preview keeps pending");
+  assert(!preview.some(function (o) { return o.zone === "Z2"; }), "preview still drops refused");
+  assert(preview.length === 5, "preview op count " + preview.length);
+  assert(Run.applyDecisionOverrides(planOps, {}, zones, true).length === 4, "preview with no decisions = full fill");
   console.log("decision filter + overrides ok");
 }
 

@@ -2416,11 +2416,18 @@ var ROLE_FR = {value: "la valeur", choice: "la case", option: "l'option", remark
     return d ? d.status : "pending";
   }
 
-  function applyDecisionOverrides(planOps, decisions, zones) {
+  // keepPending: also write ops with no decision yet (review preview), so the
+  // reviewer still sees every proposed answer on the PDF.
+  function applyDecisionOverrides(planOps, decisions, zones, keepPending) {
     var writeOps = [];
     var used = {};
     (planOps || []).forEach(function (op) {
       var d = normalizeDecision(decisions && decisions[op.zone]);
+      if (!d && keepPending) {
+        writeOps.push(op);
+        used[op.zone] = 1;
+        return;
+      }
       if (!d || d.status === "refused") return;
       if (d.status === "accepted") {
         writeOps.push(op);
@@ -2551,13 +2558,21 @@ var ROLE_FR = {value: "la valeur", choice: "la case", option: "l'option", remark
     var zones = {};
     zmap.zones.forEach(function (z) { zones[z.id] = z; });
     // Full fill when decisions omitted (initial preview). When decisions are
-    // passed (even {}), only accepted|edited (+ yellow manual ops) are written.
+    // passed (even {}), only accepted|edited (+ yellow manual ops) are written,
+    // plus pending ops when opts.keepPending (review preview).
     var writeOps = Object.prototype.hasOwnProperty.call(opts, "decisions")
-      ? applyDecisionOverrides(plan.ops, decisions, zones)
+      ? applyDecisionOverrides(plan.ops, decisions, zones, !!opts.keepPending)
       : plan.ops.slice();
     var reviewCopy = opts.decisionReview ? pdfBytes.slice(0) : null;
     var filled = await fillPdf(pdfBytes.slice(0), writeOps, zones, PDFLib, opts.fonts);
     var filledBytes = await filled.doc.save();
+    if (opts.skipReview) {
+      return {
+        errors: [], warnings: checked.warnings, plan: plan, results: filled.results,
+        items: reviewItems(plan, zmap, filled.results),
+        filled: filledBytes, review: null
+      };
+    }
     var reviewBase = filled;
     if (reviewCopy) reviewBase = await fillPdf(reviewCopy, plan.ops, zones, PDFLib, opts.fonts);
     var reviewDoc = await PDFLib.PDFDocument.load(await reviewBase.doc.save());
