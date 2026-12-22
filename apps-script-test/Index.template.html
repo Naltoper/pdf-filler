@@ -1395,8 +1395,20 @@ background-color 0.15s ease;
       border-color: #c9a227;
       background: rgba(243, 226, 184, 0.42);
     }
-    .zone-layer.is-yellow-target { pointer-events: auto; cursor: text; }
+    .zone-layer.is-edit-target { pointer-events: auto; cursor: pointer; }
+    .zone-layer.is-yellow-target { cursor: text; }
     .zone-layer.is-yellow-target.is-checkish { cursor: pointer; }
+    .zone-layer.is-edit-target:hover { border-color: var(--ah-sky); }
+    .zone-draft {
+      position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+      display: flex; align-items: center;
+      padding: 0 2px; background: #ffffff; color: #0b1220;
+      font-family: Helvetica, Arial, sans-serif; line-height: 1.15;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .zone-draft.is-check {
+      display: flex; align-items: center; justify-content: center; padding: 0; font-weight: 700;
+    }
     .zone-layer.is-accepted { border-color: var(--ok); background: rgba(11, 122, 75, 0.28); }
     .zone-layer.is-edited { border-color: #2a6f97; background: rgba(42, 111, 151, 0.24); }
     .zone-layer.is-refused { border-color: var(--bad); background: rgba(180, 35, 44, 0.28); }
@@ -1412,11 +1424,11 @@ background-color 0.15s ease;
       width: 100%; min-height: 64px; resize: vertical; box-sizing: border-box;
       border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit;
     }
-    .manual-card {
-      margin: 0 0 10px; padding: 12px 14px;
-      border: 1px solid var(--warn-border); border-radius: var(--radius-md); background: var(--warn-bg);
+    .review-bar .btn-validated {
+      background: var(--ah-sky); color: #ffffff; border-color: rgba(255, 255, 255, 0.45);
+      box-shadow: 0 2px 10px rgba(0, 169, 224, 0.35);
     }
-    .manual-card h4 { margin: 0 0 6px; font-size: 13px; color: var(--ah-navy); }
+    .review-bar .btn-validated:hover:not(:disabled) { background: #0095c7; }
 
     .previews[hidden] { display: none !important; }
 
@@ -2245,6 +2257,7 @@ bootLibs();
     return doc.getPage(n).then(function (page) {
       var wrap = document.createElement("div");
       wrap.className = "sheet";
+      wrap.setAttribute("data-page", String(n));
       var canvas = document.createElement("canvas");
       var cap = document.createElement("div");
       cap.className = "sheet-cap";
@@ -2264,6 +2277,7 @@ bootLibs();
         var layer = document.createElement("div");
         layer.className = "zone-layer";
         layer.setAttribute("data-zone", item.zone);
+        layer.setAttribute("data-scale", String(scale));
         layer.style.left = (r[0] * scale) + "px";
         layer.style.top = (r[1] * scale) + "px";
         layer.style.width = Math.max((r[2] - r[0]) * scale, 8) + "px";
@@ -2274,9 +2288,10 @@ bootLibs();
       return page.render({canvasContext: canvas.getContext("2d"), viewport: viewport}).promise;
     });
   }
-  // Draws every page off-screen, then swaps them in at once: no blank flash and
-  // the reviewer keeps the same scroll position in the preview.
-  function renderReviewPages(view, bytes, items) {
+  // Draws pages off-screen, then swaps them in at once: no blank flash and the
+  // reviewer keeps the same scroll position. With onlyPages ({n: 1}), only
+  // those pages are redrawn and the others stay as they are.
+  function renderReviewPages(view, bytes, items, onlyPages) {
     var data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     var width = Math.max((view.clientWidth || view.parentElement.clientWidth || 280) - 32, 280);
     return pdfjsLib.getDocument({
@@ -2291,15 +2306,27 @@ bootLibs();
         if (!byPage[item.page]) byPage[item.page] = [];
         byPage[item.page].push(item);
       });
+      var shown = view.querySelectorAll(".sheet");
+      var partial = !!onlyPages && shown.length === doc.numPages;
       var chain = Promise.resolve();
       for (var n = 1; n <= doc.numPages; n++) {
+        if (partial && !onlyPages[n]) continue;
         chain = chain.then(drawReviewPage.bind(null, doc, n, staging, byPage[n] || [], width));
       }
       return chain.then(function () {
         doc.destroy();
         var top = view.scrollTop;
-        view.textContent = "";
-        while (staging.firstChild) view.appendChild(staging.firstChild);
+        if (partial) {
+          while (staging.firstChild) {
+            var fresh = staging.firstChild;
+            var old = view.querySelector('.sheet[data-page="' + fresh.getAttribute("data-page") + '"]');
+            if (old) view.replaceChild(fresh, old);
+            else staging.removeChild(fresh);
+          }
+        } else {
+          view.textContent = "";
+          while (staging.firstChild) view.appendChild(staging.firstChild);
+        }
         view.scrollTop = top;
       });
     });
@@ -2344,6 +2371,8 @@ bootLibs();
     var btnValid = actionButton("Download validated PDF");
     var btnReview = actionButton("Download decision review");
     var btnFull = actionButton("Download full fill");
+    btnValid.className = "btn-validated";
+    btnFull.title = "Every proposed answer, without your review choices";
     var btnAcceptAll = actionButton("Accept all remaining");
     var btnRefuseAll = actionButton("Refuse all remaining");
     var btnResetChoices = actionButton("Reset all choices");
@@ -2387,9 +2416,11 @@ bootLibs();
     var shownZone = null;
     var workIndex = 0;
     var lookId = null;
-    var editingZone = null;
-    var manualZone = null;
     var popoverEl = null;
+    var drafts = {};
+    var changeSeq = 0;
+    // Choices the preview on screen was drawn with (null = unknown: redraw all).
+    var renderedDecisions = null;
     var popoverZone = null;
     var previewTimer = null;
     var previewBusy = false;
@@ -2452,9 +2483,6 @@ bootLibs();
       if (ctx.col && ctx.row) return ctx.col + " · " + ctx.row;
       return ctx.right || ctx.col || ctx.left || ctx.tooltip || ctx.field_name || "";
     }
-    function preferManualCard() {
-      return !!(window.matchMedia && window.matchMedia("(max-width: 900px)").matches);
-    }
     function decisionOf(zone) {
       var rec = decisionRecord(zone, decisions);
       return rec ? rec.status : "pending";
@@ -2499,6 +2527,7 @@ bootLibs();
         previewQueued = false;
         status.textContent = "Updating preview…";
         var snapshot = JSON.parse(JSON.stringify(decisions));
+        var seqAt = changeSeq;
         Run.run(session.blank.slice(0), session.zmap, session.answers, PDFLib, {
           decisions: snapshot, keepPending: true, skipReview: true
         }).then(function (res) {
@@ -2524,11 +2553,27 @@ bootLibs();
           });
           // Repaint the rail only when overflow hints changed and nothing is
           // being typed, so an open edit box keeps its text.
-          if (overflowChanged && !editingZone && !manualZone) paintRail();
+          if (overflowChanged) paintRail();
           if (!items.length || typeof pdfjsLib === "undefined") return;
-          return renderReviewPages(pages, session.previewBytes, items).then(function () {
-            shownZone = null;
+          // Redraw only the pages holding zones whose choice changed.
+          var onlyPages = null;
+          if (renderedDecisions) {
+            onlyPages = {};
+            var seen = {};
+            Object.keys(snapshot).concat(Object.keys(renderedDecisions)).forEach(function (zid) {
+              if (seen[zid]) return;
+              seen[zid] = 1;
+              if (JSON.stringify(snapshot[zid]) === JSON.stringify(renderedDecisions[zid])) return;
+              var it = itemByZone(zid);
+              if (it) onlyPages[it.page] = 1;
+            });
+          }
+          return renderReviewPages(pages, session.previewBytes, items, onlyPages).then(function () {
+            renderedDecisions = snapshot;
+            Object.keys(drafts).forEach(function (zid) { if (drafts[zid] <= seqAt) delete drafts[zid]; });
+            shownZone = lookId || shownZone;
             paintHighlight({scroll: false});
+            applyDrafts();
             placePopover();
             if (previewQueued) return;
             status.textContent = overflowCount
@@ -2619,23 +2664,76 @@ bootLibs();
         button.setAttribute("aria-label", spec[2] + " " + zone);
         button.onclick = function (event) {
           event.stopPropagation();
-          if (editingZone === zone) editingZone = null;
           setDecision(zone, spec[0]);
         };
         box.appendChild(button);
       });
+      box.appendChild(editButton(zone));
+      return box;
+    }
+    // "Edit" on a card opens the same editor as a click on the zone, on the PDF.
+    function editButton(zone) {
       var edit = document.createElement("button");
       edit.type = "button";
       edit.className = "edit-btn";
-      edit.textContent = editingZone === zone ? "Close" : "Edit";
-      edit.setAttribute("aria-label", "Edit " + zone);
+      edit.textContent = "Edit";
+      edit.setAttribute("aria-label", "Edit " + zone + " on the PDF");
       edit.onclick = function (event) {
         event.stopPropagation();
-        editingZone = editingZone === zone ? null : zone;
-        paintRail();
+        editOnPdf(zone);
       };
-      box.appendChild(edit);
-      return box;
+      return edit;
+    }
+    function layerOf(zone) {
+      return zone ? root.querySelector('.zone-layer[data-zone="' + zone + '"]') : null;
+    }
+    // What the zone will show once the preview has caught up with the choices.
+    function drawnValue(zone) {
+      var item = itemByZone(zone);
+      if (!item) return null;
+      var rec = decisionRecord(zone, decisions);
+      if (item.kind === "empty") {
+        if (!rec || rec.status !== "edited") return {op: "none"};
+        return rec.op === "check" ? {op: "check"} : {op: "text", text: rec.text || ""};
+      }
+      if (rec && rec.status === "refused") return {op: "none"};
+      if (rec && rec.status === "edited") {
+        var op = rec.op || (item.kind === "check" ? "check" : "text");
+        if (op === "check") return {op: "check"};
+        return {op: "text", text: typeof rec.text === "string" ? rec.text : (item.text || "")};
+      }
+      return item.kind === "check" ? {op: "check"} : {op: "text", text: item.text || ""};
+    }
+    // Drafts: zones whose new value is shown at once as an HTML overlay, until
+    // a preview built with that change is on screen.
+    function applyDraft(zone) {
+      var layer = layerOf(zone);
+      if (!layer) return;
+      var old = layer.querySelector(".zone-draft");
+      if (old) old.parentNode.removeChild(old);
+      if (!drafts[zone]) return;
+      var value = drawnValue(zone);
+      if (!value) return;
+      var el = document.createElement("div");
+      el.className = "zone-draft" + (value.op === "check" ? " is-check" : "");
+      el.textContent = value.op === "check" ? "X" : (value.op === "text" ? value.text : "");
+      // Same size as the PDF text (9.5 pt, smaller if the zone is short).
+      var scale = parseFloat(layer.getAttribute("data-scale")) || 1;
+      var h = layer.offsetHeight || 14;
+      el.style.fontSize = Math.max(6, Math.min(9.5 * scale, h * 0.8)) + "px";
+      layer.appendChild(el);
+    }
+    function applyDrafts() { Object.keys(drafts).forEach(applyDraft); }
+    // Runs a change to one zone's choice; when what the zone shows changes,
+    // the new value is drawn at once (draft) while the real preview is rebuilt.
+    function changeZone(zone, mutate) {
+      var before = JSON.stringify(drawnValue(zone));
+      mutate();
+      if (drafts[zone] || JSON.stringify(drawnValue(zone)) !== before) {
+        changeSeq += 1;
+        drafts[zone] = changeSeq;
+        applyDraft(zone);
+      }
     }
     function buildEditPanel(item, opts) {
       opts = opts || {};
@@ -2644,7 +2742,7 @@ bootLibs();
       panel.className = "edit-panel";
       panel.onclick = function (event) { event.stopPropagation(); };
       var kind = displayKind(item);
-      if (item.kind === "empty" && decisionOf(item.zone) === "pending") {
+      if (item.kind === "empty" && decisionOf(item.zone) !== "edited") {
         kind = isCheckish(item.zone) ? "check" : "text";
       }
       var modes = document.createElement("div");
@@ -2657,7 +2755,7 @@ bootLibs();
       modeCheck.textContent = "Checkbox tick";
       var ta = document.createElement("textarea");
       ta.value = displayText(item);
-      ta.setAttribute("aria-label", "Edited text for " + item.zone);
+      ta.setAttribute("aria-label", "Text for " + item.zone);
       var hint = document.createElement("p");
       hint.className = "edit-hint";
       hint.textContent = "Will draw an X in the zone";
@@ -2678,32 +2776,44 @@ bootLibs();
       save.type = "button";
       save.textContent = "Save";
       save.onclick = function () {
-        var next = {status: "edited", op: kind, source: source};
-        if (kind === "text") next.text = ta.value;
-        decisions[item.zone] = next;
-        saveDecisions(mapId, decisions);
-        editingZone = null;
-        if (manualZone === item.zone) manualZone = null;
+        var zone = item.zone;
+        var original = item.kind === "check" ? "check" : "text";
+        // Saving a written answer unchanged simply accepts it.
+        var unchanged = item.kind !== "empty" && kind === original &&
+          (kind === "check" || ta.value === (item.text || ""));
+        changeZone(zone, function () {
+          if (unchanged) {
+            decisions[zone] = {status: "accepted"};
+          } else {
+            var next = {status: "edited", op: kind, source: source};
+            if (kind === "text") next.text = ta.value;
+            decisions[zone] = next;
+          }
+        });
         closePopover();
-        lookId = item.zone;
-        shownZone = null;
-        if (opts.onSaved) opts.onSaved();
-        paintRail();
-        regeneratePreview(true);
+        afterZoneEdit(zone);
       };
       var cancel = document.createElement("button");
       cancel.type = "button";
       cancel.className = "ghost";
       cancel.textContent = "Cancel";
-      cancel.onclick = function () {
-        editingZone = null;
-        if (manualZone === item.zone) manualZone = null;
-        closePopover();
-        if (opts.onCancel) opts.onCancel();
-        paintRail();
-      };
+      cancel.onclick = function () { closePopover(); };
       actions.appendChild(save);
       actions.appendChild(cancel);
+      if (opts.onClear) {
+        var clear = document.createElement("button");
+        clear.type = "button";
+        clear.className = "ghost";
+        clear.textContent = opts.clearLabel || "Clear";
+        clear.onclick = function () { closePopover(); opts.onClear(); };
+        actions.appendChild(clear);
+      }
+      ta.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          save.onclick();
+        }
+      });
       panel.appendChild(modes);
       panel.appendChild(ta);
       panel.appendChild(hint);
@@ -2711,64 +2821,74 @@ bootLibs();
       setTimeout(function () { if (kind === "text") ta.focus(); }, 0);
       return panel;
     }
-    function openYellowPopover(zone, layer) {
+    // After an edit made on the PDF: stay on that zone (no scroll), update the
+    // list, and rebuild the preview right away.
+    function afterZoneEdit(zone) {
+      saveDecisions(mapId, decisions);
+      lookId = zone;
+      shownZone = zone;
+      var pending = pendingItems();
+      if (workIndex >= pending.length) workIndex = Math.max(0, pending.length - 1);
+      paintRail();
+      paintHighlight({scroll: false});
+      regeneratePreview(true);
+    }
+    // One editor for every zone, opened on the PDF next to the zone: yellow
+    // (unfilled) zones, checkbox zones and written answers alike.
+    function openZoneEditor(zone) {
       closePopover();
       var item = itemByZone(zone);
-      if (!item) return;
+      var layer = layerOf(zone);
+      if (!item || !layer) return;
+      var isEmpty = !!emptyZones[zone];
+      var choice = decisionOf(zone);
       var box = document.createElement("div");
       box.className = "zone-popover";
       box.setAttribute("role", "dialog");
-      box.setAttribute("aria-label", "Manual fill " + zone);
+      box.setAttribute("aria-label", (isEmpty ? "Manual fill " : "Edit ") + zone);
       var title = document.createElement("p");
       title.className = "edit-hint";
-      title.textContent = "Manual fill · " + zone;
+      title.textContent = (isEmpty ? "Manual fill · " : "Edit · ") + zone +
+        (isEmpty && isCheckish(zone) ? " · checkbox" : "");
       box.appendChild(title);
-      box.appendChild(buildEditPanel(item, {
-        source: "yellow-zone",
-        onSaved: closePopover,
-        onCancel: closePopover
-      }));
+      var opts = {source: isEmpty ? "yellow-zone" : "review-card"};
+      if (isEmpty && choice === "edited") {
+        opts.clearLabel = "Clear";
+        opts.onClear = function () { clearDecision(zone, {stay: true}); };
+      } else if (!isEmpty && choice !== "pending") {
+        opts.clearLabel = "Back to review";
+        opts.onClear = function () { clearDecision(zone, {stay: true}); };
+      }
+      box.appendChild(buildEditPanel(item, opts));
       document.body.appendChild(box);
       popoverEl = box;
       popoverZone = zone;
+      if (!isEmpty) {
+        lookId = zone;
+        shownZone = zone;
+        paintRail();
+        paintHighlight({scroll: false});
+      }
       placePopover();
     }
-    function openManualCard(zone) {
-      closePopover();
-      manualZone = zone;
-      editingZone = null;
-      lookId = zone;
-      paintRail();
-      paintHighlight({scroll: false});
-      var card = rail.querySelector(".manual-card");
-      if (card && card.scrollIntoView) card.scrollIntoView({block: "nearest"});
+    function editOnPdf(zone) {
+      revealZoneInPages(zone);
+      openZoneEditor(zone);
     }
-    function onYellowClick(zone, layer, event) {
+    function onZoneClick(zone, event) {
       event.preventDefault();
       event.stopPropagation();
-      if (isCheckish(zone)) {
-        if (decisionOf(zone) === "edited") delete decisions[zone];
-        else decisions[zone] = {status: "edited", op: "check", source: "yellow-zone"};
-        saveDecisions(mapId, decisions);
-        closePopover();
-        if (manualZone === zone) manualZone = null;
-        lookId = zone;
-        shownZone = null;
-        paintRail();
-        regeneratePreview(true);
-        return;
-      }
-      if (preferManualCard()) openManualCard(zone);
-      else openYellowPopover(zone, layer);
+      openZoneEditor(zone);
     }
-    function bindYellowLayers() {
+    function bindZoneLayers() {
       var layers = root.querySelectorAll(".zone-layer");
       for (var i = 0; i < layers.length; i++) {
         var id = layers[i].getAttribute("data-zone");
-        if (!emptyZones[id]) continue;
-        layers[i].classList.add("is-yellow-target");
+        if (!itemByZone(id)) continue;
+        layers[i].classList.add("is-edit-target");
+        layers[i].classList.toggle("is-yellow-target", !!emptyZones[id]);
         layers[i].classList.toggle("is-checkish", isCheckish(id));
-        layers[i].onclick = onYellowClick.bind(null, id, layers[i]);
+        layers[i].onclick = onZoneClick.bind(null, id);
       }
     }
     function paintRail() {
@@ -2791,24 +2911,6 @@ bootLibs();
       btnAcceptAll.disabled = !pending.length;
       btnRefuseAll.disabled = !pending.length;
       rail.innerHTML = "";
-      if (manualZone && emptyZones[manualZone]) {
-        var manualItem = itemByZone(manualZone);
-        if (manualItem) {
-          var manualCard = document.createElement("div");
-          manualCard.className = "manual-card";
-          var manualHead = document.createElement("h4");
-          manualHead.textContent = "Manual fill · " + manualZone;
-          manualCard.appendChild(manualHead);
-          var backToZone = function () {
-            var zid = manualItem.zone;
-            setTimeout(function () { revealZoneInPages(zid); }, 0);
-          };
-          manualCard.appendChild(buildEditPanel(manualItem, {
-            source: "yellow-zone", onSaved: backToZone, onCancel: backToZone
-          }));
-          rail.appendChild(manualCard);
-        }
-      }
       var queueTitle = document.createElement("h3");
       queueTitle.className = "rail-head";
       queueTitle.textContent = "To review";
@@ -2847,7 +2949,6 @@ bootLibs();
             row.appendChild(meta);
             var currentSource = sourceLine(item);
             if (currentSource) row.appendChild(currentSource);
-            if (editingZone === item.zone) row.appendChild(buildEditPanel(item));
           } else row.appendChild(itemText(item));
           rail.appendChild(row);
         });
@@ -2866,65 +2967,25 @@ bootLibs();
         var status = decisionOf(item.zone);
         var row = document.createElement("div");
         row.className = "rail-row rail-done is-" + status + (lookId === item.zone ? " is-looking" : "");
-        if (editingZone === item.zone) {
-          var doneHead = document.createElement("div");
-          doneHead.className = "rail-current-head";
-          var doneTitleText = document.createElement("p");
-          doneTitleText.className = "rail-title";
-          doneTitleText.textContent = titleFor(item);
-          if (status === "edited") {
-            var doneBadge = document.createElement("span");
-            doneBadge.className = "edit-badge";
-            doneBadge.textContent = "edited";
-            doneTitleText.appendChild(doneBadge);
-          }
-          doneHead.appendChild(doneTitleText);
-          var doneMarks = document.createElement("div");
-          doneMarks.className = "marks";
-          var doneEdit = document.createElement("button");
-          doneEdit.type = "button";
-          doneEdit.className = "edit-btn";
-          doneEdit.textContent = "Close";
-          doneEdit.onclick = function (event) {
-            event.stopPropagation();
-            editingZone = null;
-            paintRail();
-          };
-          doneMarks.appendChild(doneEdit);
-          doneHead.appendChild(doneMarks);
-          row.appendChild(doneHead);
-          row.appendChild(buildEditPanel(item));
-        } else {
-          row.appendChild(itemText(item));
-          row.onclick = function () { showZone(item.zone); };
-          var doneActions = document.createElement("div");
-          doneActions.className = "done-actions";
-          var editDone = document.createElement("button");
-          editDone.type = "button";
-          editDone.className = "edit-btn";
-          editDone.textContent = "Edit";
-          editDone.onclick = function (event) {
-            event.stopPropagation();
-            editingZone = item.zone;
-            lookId = item.zone;
-            paintRail();
-            paintHighlight();
-          };
-          var undo = document.createElement("button");
-          undo.type = "button";
-          undo.className = "undo";
-          undo.textContent = status === "refused" ? "✕ Undo" : (status === "edited" ? "✎ Undo" : "✓ Undo");
-          undo.onclick = function (event) {
-            event.stopPropagation();
-            clearDecision(item.zone);
-          };
-          var editWrap = document.createElement("div");
-          editWrap.className = "marks";
-          editWrap.appendChild(editDone);
-          doneActions.appendChild(editWrap);
-          doneActions.appendChild(undo);
-          row.appendChild(doneActions);
-        }
+        row.setAttribute("data-zone", item.zone);
+        row.appendChild(itemText(item));
+        row.onclick = function () { showZone(item.zone); };
+        var doneActions = document.createElement("div");
+        doneActions.className = "done-actions";
+        var undo = document.createElement("button");
+        undo.type = "button";
+        undo.className = "undo";
+        undo.textContent = status === "refused" ? "✕ Undo" : (status === "edited" ? "✎ Undo" : "✓ Undo");
+        undo.onclick = function (event) {
+          event.stopPropagation();
+          clearDecision(item.zone);
+        };
+        var editWrap = document.createElement("div");
+        editWrap.className = "marks";
+        editWrap.appendChild(editButton(item.zone));
+        doneActions.appendChild(editWrap);
+        doneActions.appendChild(undo);
+        row.appendChild(doneActions);
         rail.appendChild(row);
       });
     }
@@ -2956,7 +3017,7 @@ bootLibs();
         layers[i].classList.toggle("is-edited", decision === "edited");
         layers[i].classList.toggle("is-refused", decision === "refused");
       }
-      bindYellowLayers();
+      bindZoneLayers();
       var layer = zone ? root.querySelector('.zone-layer[data-zone="' + zone + '"]') : null;
       if (!layer || zone === shownZone) return;
       shownZone = zone;
@@ -2964,9 +3025,9 @@ bootLibs();
       if (layer.scrollIntoView) layer.scrollIntoView({block: "center", behavior: "smooth"});
     }
     function setDecision(zone, next) {
-      decisions[zone] = {status: next};
+      closePopover();
+      changeZone(zone, function () { decisions[zone] = {status: next}; });
       saveDecisions(mapId, decisions);
-      if (editingZone === zone) editingZone = null;
       lookId = null;
       shownZone = null;
       var pending = pendingItems();
@@ -2979,12 +3040,12 @@ bootLibs();
     function decideAllRemaining(next) {
       var pending = pendingItems();
       if (!pending.length) return;
+      closePopover();
       pending.forEach(function (item) {
         if (decisionOf(item.zone) === "edited") return;
-        decisions[item.zone] = {status: next};
+        changeZone(item.zone, function () { decisions[item.zone] = {status: next}; });
       });
       saveDecisions(mapId, decisions);
-      editingZone = null;
       lookId = null;
       shownZone = null;
       workIndex = 0;
@@ -3025,16 +3086,7 @@ bootLibs();
         closePopover();
         return;
       }
-      if (key === "Escape" && (editingZone || manualZone)) {
-        event.preventDefault();
-        var back = manualZone;
-        editingZone = null;
-        manualZone = null;
-        paintRail();
-        if (back) revealZoneInPages(back);
-        return;
-      }
-      if (editingZone || manualZone || popoverEl) return;
+      if (popoverEl) return;
       if (typingTarget(event.target) || typingTarget(document.activeElement)) return;
       if (buttonTarget(event.target) || buttonTarget(document.activeElement)) return;
       if (modalOpen()) return;
@@ -3070,12 +3122,15 @@ bootLibs();
     document.addEventListener("mousedown", onReviewPointer, true);
     window.addEventListener("scroll", onReviewScroll, true);
     window.addEventListener("resize", onReviewScroll);
-    function clearDecision(zone) {
-      delete decisions[zone];
+    function clearDecision(zone, opts) {
+      changeZone(zone, function () { delete decisions[zone]; });
       saveDecisions(mapId, decisions);
-      if (editingZone === zone) editingZone = null;
-      if (manualZone === zone) manualZone = null;
       closePopover();
+      if (opts && opts.stay) {
+        // Cleared from the editor on the PDF: stay where the reviewer is.
+        afterZoneEdit(zone);
+        return;
+      }
       lookId = null;
       shownZone = null;
       var pending = pendingItems();
@@ -3089,10 +3144,11 @@ bootLibs();
       regeneratePreview(true);
     }
     function resetAllChoices() {
+      Object.keys(decisions).forEach(function (zid) {
+        changeZone(zid, function () { delete decisions[zid]; });
+      });
       decisions = {};
       saveDecisions(mapId, decisions);
-      editingZone = null;
-      manualZone = null;
       closePopover();
       lookId = null;
       shownZone = null;
@@ -3135,7 +3191,7 @@ bootLibs();
     };
     btnReview.onclick = function () { downloadBuilt("review", session.stem + "-decision-review.pdf"); };
     btnFull.onclick = function () {
-      saveBlob(session.fullFill || session.filled, session.stem + "-filled.pdf", "application/pdf");
+      saveBlob(session.fullFill || session.filled, session.stem + "-filled-not-validated.pdf", "application/pdf");
     };
     btnAcceptAll.onclick = function () { decideAllRemaining("accepted"); };
     btnRefuseAll.onclick = function () {
@@ -3158,8 +3214,9 @@ bootLibs();
       return;
     }
     renderReviewPages(pages, session.fullFill || session.filled, items).then(function () {
+      renderedDecisions = {};
       paintHighlight({scroll: false});
-      bindYellowLayers();
+      bindZoneLayers();
     }).catch(function (err) {
       pages.textContent = "Preview failed: " + (err && err.message ? err.message : err);
     });
@@ -3220,7 +3277,7 @@ bootLibs();
         return;
       }
       cacheDel("feedback");
-      cachePut("filledPdf", {name: stem + "-filled.pdf", type: "application/pdf", bytes: bytesOf(res.filled)});
+      cachePut("filledPdf", {name: stem + "-filled-not-validated.pdf", type: "application/pdf", bytes: bytesOf(res.filled)});
       cachePut("reviewPdf", {name: stem + "-review.pdf", type: "application/pdf", bytes: bytesOf(res.review)});
       cachePut("reviewItems", {name: "review-items.json", type: "application/json", bytes: JSON.stringify(res.items || [])});
       window.mountReview({

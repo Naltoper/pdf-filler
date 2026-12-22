@@ -2547,9 +2547,24 @@ var ROLE_FR = {value: "la valeur", choice: "la case", option: "l'option", remark
     });
   }
 
+  // validateAnswers is the slow part of a run (~2 s on a large form) and its
+  // result only depends on the answers and zone map objects. The review
+  // preview re-runs with the same objects after every decision, so reuse it.
+  var validationCache = typeof WeakMap === "function" ? new WeakMap() : null;
+  function validateCached(data, zmap) {
+    if (!validationCache || !data || typeof data !== "object" || !zmap || typeof zmap !== "object") {
+      return validateAnswers(data, zmap);
+    }
+    var hit = validationCache.get(data);
+    if (hit && hit.zmap === zmap) return hit.checked;
+    var checked = validateAnswers(data, zmap);
+    validationCache.set(data, {zmap: zmap, checked: checked});
+    return checked;
+  }
+
   async function run(pdfBytes, zmap, data, PDFLib, opts) {
     opts = opts || {};
-    var checked = validateAnswers(data, zmap);
+    var checked = validateCached(data, zmap);
     if (checked.errors.length) {
       return {errors: checked.errors, warnings: checked.warnings, feedback: formatForGem(checked.errors)};
     }
