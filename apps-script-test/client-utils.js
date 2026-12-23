@@ -285,16 +285,16 @@ function clientCoreUtilsFactory(global) {
   }
   function loadPdfLibraries(onProgress) {
     var notify = typeof onProgress === "function" ? onProgress : function () {};
-    notify("Loading pdf.js…");
+    notify("Getting ready…");
     return fetchLib(PDF_FILLER_CONFIG.pdfUrl).then(function (code) {
       return runScript(code);
     }).then(function () {
-      notify("Loading the PDF engine…");
+      notify("Getting ready…");
       return fetchLib(PDF_FILLER_CONFIG.workerUrl);
     }).then(function (code) {
       return runScript(patchWorker(code));
     }).then(function () {
-      notify("Loading pdf-lib…");
+      notify("Getting ready…");
       return fetchLib(PDF_FILLER_CONFIG.pdflibUrl);
     }).then(function (code) {
       return runScript(code);
