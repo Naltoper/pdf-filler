@@ -983,10 +983,12 @@ bootLibs();
     var btnValid = actionButton("Download validated PDF");
     var btnReview = actionButton("Download review report");
     var btnFull = actionButton("Download unchecked version");
+    var btnFeedback = actionButton("Download feedback for Gemini");
     btnValid.className = "btn-validated";
     btnValid.title = "The final form: only the answers you accepted or edited";
     btnReview.title = "The form with a note on each space: accepted, edited, refused or empty";
     btnFull.title = "Every answer from Gemini, before your checks";
+    btnFeedback.title = "A short text file listing what you changed, refused or filled in yourself, to teach Gemini for the next forms";
     var btnAcceptAll = actionButton("Accept all remaining");
     var btnRefuseAll = actionButton("Refuse all remaining");
     var btnResetChoices = actionButton("Reset all choices");
@@ -996,6 +998,7 @@ bootLibs();
     actions.appendChild(btnValid);
     actions.appendChild(btnReview);
     actions.appendChild(btnFull);
+    actions.appendChild(btnFeedback);
     var barLeft = document.createElement("div");
     barLeft.className = "review-bar-left";
     var keysHint = document.createElement("p");
@@ -1090,6 +1093,80 @@ bootLibs();
     function revealZoneInPages(zone) {
       var layer = root.querySelector('.zone-layer[data-zone="' + zone + '"]');
       if (layer && layer.scrollIntoView) layer.scrollIntoView({block: "center", behavior: "smooth"});
+    }
+    // Feedback for Gemini: only what teaches it something (changed, refused,
+    // filled by the reviewer). Questions are named by their text, not by zone
+    // ids, so the file stays useful on other forms.
+    function feedbackMarkdown() {
+      var data = session.answers || {};
+      if (typeof data === "string") { try { data = JSON.parse(data); } catch (e) { data = {}; } }
+      var list = data.answers || [];
+      function oneLine(text) { return String(text == null ? "" : text).replace(/\s+/g, " ").trim(); }
+      function quote(text) { return "\"" + oneLine(text).replace(/"/g, "'") + "\""; }
+      function question(item) {
+        var a = typeof item.answer === "number" && item.answer >= 0 ? (list[item.answer] || {}) : {};
+        var ref = oneLine(a.ref || item.ref);
+        var label = oneLine(a.label || item.label).replace(/\s*:$/, "");
+        if (a.context) label += " (" + oneLine(a.context) + ")";
+        if (!label) {
+          var ctx = (zoneMeta(item.zone) || {}).ctx || {};
+          label = oneLine(ctx.row || ctx.left || ctx.above || ctx.tooltip || ctx.field_name || "").replace(/\s*:$/, "");
+          if (ctx.col && ctx.col !== label) label += (label ? " · " : "") + oneLine(ctx.col).replace(/\s*:$/, "");
+        }
+        return quote((ref ? ref + " " : "") + (label || "unlabelled space"));
+      }
+      // What a zone holds: text, or a tick in a named box.
+      function shown(item, op, text) {
+        if (op === "check") {
+          var a = typeof item.answer === "number" && item.answer >= 0 ? (list[item.answer] || {}) : {};
+          var box = oneLine(typeof a.choice === "string" && a.choice ? a.choice : checkLabel(item.zone));
+          return "ticked" + (box ? " " + quote(box) : "");
+        }
+        return text ? quote(text) : "(empty)";
+      }
+      var written = items.filter(function (item) { return item.kind !== "empty"; });
+      var counts = {accepted: 0, edited: 0, refused: 0, pending: 0};
+      var changed = [], refused = [], filled = [];
+      written.forEach(function (item) {
+        var rec = decisionRecord(item.zone, decisions);
+        var st = rec ? rec.status : "pending";
+        counts[st] = (counts[st] || 0) + 1;
+        var gemini = shown(item, item.kind, item.text);
+        if (st === "refused") refused.push("- " + question(item) + " — Gemini: " + gemini);
+        if (st === "edited") {
+          var op = rec.op || (item.kind === "check" ? "check" : "text");
+          var now = shown(item, op, typeof rec.text === "string" ? rec.text : item.text);
+          if (now !== gemini) changed.push("- " + question(item) + " — Gemini: " + gemini + " → correct: " + now);
+        }
+      });
+      items.forEach(function (item) {
+        if (item.kind !== "empty" || item.role === "signature") return;
+        var rec = decisionRecord(item.zone, decisions);
+        if (!rec || rec.status !== "edited") return;
+        var now = shown(item, rec.op === "check" ? "check" : "text", rec.text || "");
+        if (now === "(empty)") return;
+        filled.push("- " + question(item) + " → " + now);
+      });
+      var d = new Date();
+      var day = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+      var out = [
+        "# Review feedback — " + session.stem + ", " + day,
+        "",
+        written.length + " answers: " + counts.accepted + " accepted, " + counts.edited + " changed, " +
+          counts.refused + " refused" + (counts.pending ? ", " + counts.pending + " not reviewed" : "") +
+          "; " + filled.length + " filled by the reviewer.",
+        "Use these corrections when the same question comes up again."
+      ];
+      function section(title, lines) {
+        if (!lines.length) return;
+        out.push("", "## " + title);
+        lines.forEach(function (l) { out.push(l); });
+      }
+      section("Changed", changed);
+      section("Refused (left empty)", refused);
+      section("Filled by the reviewer (Gemini left it empty)", filled);
+      if (!changed.length && !refused.length && !filled.length) out.push("", "Every answer was accepted as proposed.");
+      return out.join("\n") + "\n";
     }
     function checkLabel(zid) {
       var z = zoneMeta(zid);
@@ -1551,7 +1628,7 @@ bootLibs();
       rail.innerHTML = "";
       var queueTitle = document.createElement("h3");
       queueTitle.className = "rail-head";
-      queueTitle.textContent = "To check";
+      queueTitle.textContent = "To review";
       rail.appendChild(queueTitle);
       if (!pending.length) {
         var empty = document.createElement("p");
@@ -1831,6 +1908,11 @@ bootLibs();
     btnReview.onclick = function () { downloadBuilt("review", session.stem + "-decision-review.pdf"); };
     btnFull.onclick = function () {
       saveBlob(session.fullFill || session.filled, session.stem + "-filled-not-validated.pdf", "application/pdf");
+    };
+    btnFeedback.onclick = function () {
+      var name = session.stem + "-feedback-for-gemini.md";
+      saveBlob(new TextEncoder().encode(feedbackMarkdown()), name, "text/markdown");
+      status.textContent = "Downloaded " + name + ".";
     };
     btnAcceptAll.onclick = function () { decideAllRemaining("accepted"); };
     btnRefuseAll.onclick = function () {

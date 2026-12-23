@@ -95,7 +95,7 @@ Tout est validé : textes appliqués dans l'Apps Script.
 | F4 | Bulle d'aide bouton 1 | (aucune) | The final form: only the answers you accepted or edited | ✅ |
 | F5 | Bulle d'aide bouton 2 | (aucune) | The form with a note on each space: accepted, edited, refused or empty | ✅ |
 | F6 | Bulle d'aide bouton 3 | Every proposed answer, without your review choices | Every answer from Gemini, before your checks | ✅ |
-| F7 | Titre de la liste | To review | To check | ✅ |
+| F7 | Titre de la liste | To review | To review (gardé, comme le compteur) | ✅ |
 | F8 | Titre de la 2e liste | Done | Checked | ✅ |
 | F9 | Liste vide (tout vérifié) | Every written answer has been reviewed. | All answers are checked. You can download the validated PDF. | ✅ |
 | F10 | 2e liste vide | Nothing reviewed yet. | Nothing checked yet. | ✅ |
