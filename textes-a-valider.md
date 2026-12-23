@@ -25,9 +25,9 @@ Rien n'est écrit dans l'Apps Script tant que tout n'est pas validé.
 | B5 | Zone de dépôt, aide | Drag & drop the file here, or browse from your computer below. Detection starts automatically. | Or choose it below. Use the empty form, not a filled-in or signed copy. | ✅ |
 | B6 | Légende | Checkbox / Text field / Checkbox or text | Box to tick / Space to write / Tick or write | ✅ |
 | B7 | Cadre vide à droite | Previews of zones.pdf and zones.txt will appear here once a blank PDF is loaded. | The numbered form will appear here. You will give it to Gemini in step 2. | ✅ |
-| B8 | Statut au chargement | Loading PDF libraries… | Getting ready… | ⏳ |
-| B9 | Statut prêt | Ready. Drop a PDF. | Ready. Drop the blank PDF. | ⏳ |
-| B10 | Statut pendant le travail | Detecting zones… | Marking the answer spaces… | ⏳ |
+| B8 | Statut au chargement | Loading PDF libraries… | Getting ready… | ✅ |
+| B9 | Statut prêt | Ready. Drop a PDF. | Ready. Drop the blank PDF. | ✅ |
+| B10 | Statut pendant le travail | Detecting zones… | Marking the answer spaces… | ✅ |
 | B11 | Statut terminé | 527 zones (381 checkboxes, 146 text fields, 0 checkbox or text). Map 207c34ba. | Done: 527 answer spaces found (381 boxes to tick, 146 spaces to write). Now go to step 2. | ⏳ |
 | B12 | Statut après rechargement de la page | PDF restored: form.pdf. | Back where you left off: form.pdf. | ⏳ |
 | B13 | Statut si fichier déposé trop tôt | File received: form.pdf. PDF libraries are still loading… | Got form.pdf. Still getting ready, it will start in a moment… | ⏳ |
