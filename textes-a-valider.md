@@ -21,8 +21,8 @@ Rien n'est écrit dans l'Apps Script tant que tout n'est pas validé.
 | B1 | Titre | Prepare the zones | Mark the answer spaces | ✅ |
 | B2 | Étiquette | Detection | Automatic detection | ✅ |
 | B3 | Explication | Drop the blank PDF questionnaire. The detector maps interactive and flat zones automatically and generates zones.pdf and zones.txt for @pdf-survey-answer. | Drop the blank questionnaire. The app finds every box and line where an answer can go and gives each one a number, so that Gemini can say exactly where each answer belongs. | ✅ |
-| B4 | Zone de dépôt, titre | Drop the blank PDF | Drop the blank PDF here | ⏳ |
-| B5 | Zone de dépôt, aide | Drag & drop the file here, or browse from your computer below. Detection starts automatically. | Or choose it below. Use the empty form, not a filled-in or signed copy. | ⏳ |
+| B4 | Zone de dépôt, titre | Drop the blank PDF | Drop the blank PDF here | ✅ |
+| B5 | Zone de dépôt, aide | Drag & drop the file here, or browse from your computer below. Detection starts automatically. | Or choose it below. Use the empty form, not a filled-in or signed copy. | ✅ |
 | B6 | Légende | Checkbox / Text field / Checkbox or text | Box to tick / Space to write / Tick or write | ⏳ |
 | B7 | Cadre vide à droite | Previews of zones.pdf and zones.txt will appear here once a blank PDF is loaded. | The numbered form will appear here. You will give it to Gemini in step 2. | ⏳ |
 | B8 | Statut au chargement | Loading PDF libraries… | Getting ready… | ⏳ |
