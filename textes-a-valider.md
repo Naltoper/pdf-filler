@@ -7,7 +7,7 @@ Rien n'est écrit dans l'Apps Script tant que tout n'est pas validé.
 
 | # | Où | Avant | Proposé | Statut |
 |---|---|---|---|---|
-| A1 | Sur-titre | Airbus Helicopters · Quality & Survey Automation | Airbus Helicopters · Quality | ⏳ |
+| A1 | Sur-titre | Airbus Helicopters · Quality & Survey Automation | Airbus Helicopters · Quality & Survey Automation (inchangé) | ✅ |
 | A2 | Titre | Questionnaire filling | Fill a supplier questionnaire | ⏳ |
 | A3 | Pastille confidentialité | PDFs and JSON files stay in this browser, including after a reload. | Your files stay on this computer. Nothing is uploaded. | ⏳ |
 | A4 | Bulle d'aide de la pastille | Zero server upload: all PDF and JSON processing runs locally in your browser. | The form and the answers are handled inside your browser. They stay on this computer until you click Reset workspace. | ⏳ |
