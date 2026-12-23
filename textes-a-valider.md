@@ -12,7 +12,7 @@ Rien n'est écrit dans l'Apps Script tant que tout n'est pas validé.
 | A3 | Pastille confidentialité | PDFs and JSON files stay in this browser, including after a reload. | Your files stay on this computer. Nothing is uploaded. | ⏳ |
 | A4 | Bulle d'aide de la pastille | Zero server upload: all PDF and JSON processing runs locally in your browser. | The form and the answers are handled inside your browser. They stay on this computer until you click Reset workspace. | ✅ |
 | A5 | Bouton | Reset workspace | Reset workspace (inchangé) | ✅ |
-| A6 | Confirmation du bouton | Clear the files kept in this browser? | Reset the workspace? This removes the current form, Gemini's answers and your review choices from this browser. | ⏳ |
+| A6 | Confirmation du bouton | Clear the files kept in this browser? | Clear the files kept in this browser? (inchangé) | ✅ |
 
 ## B. Étape 1
 
