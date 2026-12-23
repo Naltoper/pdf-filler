@@ -8,7 +8,8 @@ updates it at the end of each review.
 ## How to use it (each questionnaire)
 
 1. Finish the review in the app (step 3).
-2. Click **Feedback for Gemini**. A panel opens.
+2. Go to the **Feedback for Gemini** panel at the very end of the page, under
+   the review (the **Feedback for Gemini** button in the review bar takes you there).
 3. Drop the current `feedback-for-gemini.csv`, the one kept in the Gemini skill.
    The app will not build a new file without it, so the new file always
    continues the skill's version (no two versions drifting apart).
@@ -18,7 +19,7 @@ updates it at the end of each review.
 5. In the Gemini skill, replace the old file with the new one.
 
 The very first time only, when the skill has no feedback file yet, use the
-small link **No feedback file yet? Start a new one** under the panel.
+small link **No feedback file yet? Start a new one** at the bottom of the panel.
 
 ## What goes in the file
 

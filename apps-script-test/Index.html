@@ -1028,10 +1028,11 @@ bootLibs();
     body.appendChild(pages);
     // Feedback panel: the current feedback file must be loaded first, so the
     // new file always continues the one kept in the Gemini skill.
+    // Last thing done on a form, so it sits at the very end of the page.
     var fbPanel = document.createElement("div");
     fbPanel.className = "feedback-panel";
-    fbPanel.hidden = true;
     fbPanel.innerHTML =
+      '<h3 class="feedback-title">Feedback for Gemini</h3>' +
       '<div class="feedback-drop">' +
         '<strong>Drop the current feedback file here</strong>' +
         '<span class="hint">The feedback-for-gemini.csv file kept in the Gemini skill. Your changes from this form are added to it, then the updated file is downloaded.</span>' +
@@ -1044,8 +1045,8 @@ bootLibs();
       '<p class="feedback-status" role="status"></p>' +
       '<button type="button" class="feedback-new">No feedback file yet? Start a new one</button>';
     stage.appendChild(bar);
-    stage.appendChild(fbPanel);
     stage.appendChild(body);
+    stage.appendChild(fbPanel);
     root.appendChild(stage);
 
     var shownZone = null;
@@ -1940,14 +1941,9 @@ bootLibs();
         feedbackSay("Error: " + (err && err.message ? err.message : err), "bad");
       });
     }
+    // The button in the bar takes you down to the feedback panel.
     btnFeedback.onclick = function () {
-      fbPanel.hidden = !fbPanel.hidden;
-      if (!fbPanel.hidden) {
-        feedbackSay("");
-        fbName.textContent = "No file chosen";
-        fbInput.value = "";
-        if (fbPanel.scrollIntoView) fbPanel.scrollIntoView({block: "nearest", behavior: "smooth"});
-      }
+      if (fbPanel.scrollIntoView) fbPanel.scrollIntoView({block: "center", behavior: "smooth"});
     };
     fbInput.onchange = function () { feedbackTake(fbInput.files && fbInput.files[0]); };
     fbDrop.addEventListener("dragover", function (event) { event.preventDefault(); fbDrop.classList.add("over"); });

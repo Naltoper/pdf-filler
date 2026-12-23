@@ -1455,7 +1455,7 @@ background-color 0.15s ease;
 
 /* Feedback for Gemini: panel under the review bar. */
 .feedback-panel {
-  margin-top: 10px;
+  margin-top: 16px;
   padding: 14px 16px;
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-md);
@@ -1522,4 +1522,11 @@ background-color 0.15s ease;
   margin-top: 4px;
   color: var(--muted);
   font-size: 13px;
+}
+
+.feedback-title {
+  margin: 0 0 10px;
+  color: var(--ah-navy-950);
+  font-size: 15px;
+  font-weight: 700;
 }
