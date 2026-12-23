@@ -31,7 +31,7 @@ Rien n'est écrit dans l'Apps Script tant que tout n'est pas validé.
 | B11 | Statut terminé | 527 zones (381 checkboxes, 146 text fields, 0 checkbox or text). Map 207c34ba. | Done: 527 answer spaces found (381 boxes to tick, 146 spaces to write). Now go to step 2. | ✅ |
 | B12 | Statut après rechargement de la page | PDF restored: form.pdf. | Back where you left off: form.pdf. | ✅ |
 | B13 | Statut si fichier déposé trop tôt | File received: form.pdf. PDF libraries are still loading… | Got form.pdf. Still getting ready, it will start in a moment… | ✅ |
-| B14 | Statut si clic avant d'avoir choisi un PDF (était en français) | Choisis d'abord un PDF. | Choose the blank PDF first. | ⏳ |
+| B14 | Statut si clic avant d'avoir choisi un PDF (était en français) | Choisis d'abord un PDF. | Choose the blank PDF first. | ✅ |
 | B15 | Statut si le fichier n'arrive pas | The page did not receive the file. Try again. | The file did not come through. Please drop it again. | ⏳ |
 | B16 | Statut si quelque chose n'a pas chargé | The detector is not loaded. Reload the page. / The PDF libraries did not load. | Something did not load. Reload the page. / Something did not load. Check your internet connection and reload the page. | ⏳ |
 
