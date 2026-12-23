@@ -58,10 +58,10 @@ Rien n'est écrit dans l'Apps Script tant que tout n'est pas validé.
 | D5 | Texte grisé dans la case | Paste the @pdf-survey-answer reply here. Markdown code blocks (```json ... ```) are automatically parsed. | Paste Gemini's whole reply here. | ✅ |
 | D6 | Statut prêt | Ready. Paste the @pdf-survey-answer reply. | Ready. Paste Gemini's reply. | ✅ |
 | D7 | Statut pendant le remplissage | Reading the files… / Filling… | Filling in the form… | ✅ |
-| D8 | Statut terminé | 139 answers written, 3 empty, 374 zones with no answer, 3 warning(s), 2 zone(s) left to fill by hand (2 signature) in purple. Accept or refuse each written zone, then download the validated PDF. | 139 answers filled in. Check each one below (accept, refuse or edit), then download the validated PDF. Also: 2 to sign by hand (purple). Empty spaces are in yellow: click one to fill it yourself. | ⏳ |
-| D9 | Statut si la réponse est coupée | This reply is not valid JSON. Copy the @pdf-survey-answer code block and paste it again. | This reply looks incomplete. In Gemini, copy the whole reply again and paste it here. | ⏳ |
-| D10 | Statut si ce n'est pas la bonne réponse | This JSON has no answers list. Paste the @pdf-survey-answer reply. | This is not a reply from @pdf-survey-answer. Paste the reply from that one. | ⏳ |
-| D11 | Statut si aucune réponse | The answers list is empty. | Gemini's reply has no answers in it. | ⏳ |
+| D8 | Statut terminé | 139 answers written, 3 empty, 374 zones with no answer, 3 warning(s), 2 zone(s) left to fill by hand (2 signature) in purple. Accept or refuse each written zone, then download the validated PDF. | 139 answers filled in. Check each one below (accept, refuse or edit), then download the validated PDF. Also: 2 to sign by hand (purple). Empty spaces are in yellow: click one to fill it yourself. | ✅ |
+| D9 | Statut si la réponse est coupée | This reply is not valid JSON. Copy the @pdf-survey-answer code block and paste it again. | This reply looks incomplete. In Gemini, copy the whole reply again and paste it here. | ✅ |
+| D10 | Statut si ce n'est pas la bonne réponse | This JSON has no answers list. Paste the @pdf-survey-answer reply. | This is not a reply from @pdf-survey-answer. Paste the reply from that one. | ✅ |
+| D11 | Statut si aucune réponse | The answers list is empty. | Gemini's reply has no answers in it. | ✅ |
 | D12 | Statut s'il manque quelque chose | Still missing the PDF and zones.json and the @pdf-survey-answer reply. | Still missing the PDF and step 1 and Gemini's reply. | ⏳ |
 | D13 | Statut si erreurs dans la réponse de Gemini | 78 error(s). The first: answers/0: 'zone' is a required property | Gemini's reply has 78 problem(s), so the form was not filled. Download the message below, send it to Gemini in the same chat, then paste its new reply here. | ⏳ |
 | D14 | Nom du fichier à renvoyer à Gemini | form-skill-feedback.txt | form-message-for-gemini.txt | ⏳ |
