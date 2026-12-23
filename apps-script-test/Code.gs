@@ -1,12 +1,13 @@
 /**
  * AIRBUS HELICOPTERS — PDF Questionnaire Filler
- * File 1/2: Code.gs (Web App entry + client engines)
+ * File 1/3: Code.gs (Web App entry + client engines)
+ * Files 2/3 and 3/3: Index.html (page) and Style.html (its CSS).
  *
  * Confidentiality: the server only assembles and serves the HTML/JS page.
  * PDF libraries (pdf.js, pdf-lib) load in the browser; PDF/JSON stay in
  * IndexedDB. No business data is sent to Google via google.script.run.
  *
- * After updating Code.gs + Index.html:
+ * After updating Code.gs + Index.html + Style.html:
  * Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy.
  */
 
@@ -20,6 +21,14 @@ function doGet() {
     .setTitle("Airbus Helicopters — Questionnaire Filling")
     .setSandboxMode(HtmlService.SandboxMode.IFRAME)
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/**
+ * Called from Index.html as <?!= include("Style") ?>: the page's CSS lives in
+ * its own Apps Script file, Style.html.
+ */
+function include(name) {
+  return HtmlService.createHtmlOutputFromFile(name).getContent();
 }
 
 /**
@@ -2440,14 +2449,16 @@ var ROLE_FR = {value: "la valeur", choice: "la case", option: "l'option", remark
     return d ? d.status : "pending";
   }
 
-  // keepPending: also write ops with no decision yet (review preview), so the
-  // reviewer still sees every proposed answer on the PDF.
+  // keepPending: review preview. Ops with no decision yet and refused ops are
+  // still written, so the reviewer keeps seeing every proposed answer (a
+  // refused zone is only shown in red). Refused answers are left out of the
+  // validated PDF, which is built without keepPending.
   function applyDecisionOverrides(planOps, decisions, zones, keepPending) {
     var writeOps = [];
     var used = {};
     (planOps || []).forEach(function (op) {
       var d = normalizeDecision(decisions && decisions[op.zone]);
-      if (!d && keepPending) {
+      if ((!d || d.status === "refused") && keepPending) {
         writeOps.push(op);
         used[op.zone] = 1;
         return;

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
  * Build pasteable Apps Script files from sources:
- *   Index.template.html + client-utils.js + prepare.js + run.js
+ *   Index.template.html + style.css + client-utils.js + prepare.js + run.js
  *   → Code.gs (engines via PdfFillerCore / getClientCoreBundle)
- *   → Index.html (UI template with <?!= getClientCoreBundle() ?>)
+ *   → Index.html (UI template with <?!= getClientCoreBundle() ?> and <?!= include("Style") ?>)
+ *   → Style.html (style.css wrapped in <style>, the third Apps Script file)
  *   → Index.local.html (same UI with engines inlined for local browser QA)
  *
  * The page does not send PDF/JSON to Google. getClientCoreBundle() is evaluated
@@ -67,13 +68,14 @@ function buildCodeGs() {
   const { utils, prepareFactory, runFactory } = buildClientBundleSource();
   return `/**
  * AIRBUS HELICOPTERS — PDF Questionnaire Filler
- * File 1/2: Code.gs (Web App entry + client engines)
+ * File 1/3: Code.gs (Web App entry + client engines)
+ * Files 2/3 and 3/3: Index.html (page) and Style.html (its CSS).
  *
  * Confidentiality: the server only assembles and serves the HTML/JS page.
  * PDF libraries (pdf.js, pdf-lib) load in the browser; PDF/JSON stay in
  * IndexedDB. No business data is sent to Google via google.script.run.
  *
- * After updating Code.gs + Index.html:
+ * After updating Code.gs + Index.html + Style.html:
  * Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy.
  */
 
@@ -87,6 +89,14 @@ function doGet() {
     .setTitle("Airbus Helicopters — Questionnaire Filling")
     .setSandboxMode(HtmlService.SandboxMode.IFRAME)
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/**
+ * Called from Index.html as <?!= include("Style") ?>: the page's CSS lives in
+ * its own Apps Script file, Style.html.
+ */
+function include(name) {
+  return HtmlService.createHtmlOutputFromFile(name).getContent();
 }
 
 /**
@@ -125,6 +135,10 @@ ${runFactory}
 `;
 }
 
+function styleTag() {
+  return "<style>\n" + read("style.css") + "</style>";
+}
+
 function buildIndex(kind) {
   // kind: "apps" → <?!= getClientCoreBundle() ?>, "local" → inlined bundle
   let template = read("Index.template.html");
@@ -155,6 +169,13 @@ function buildIndex(kind) {
       .join("\n")
       .replace(/<\/script/gi, "<\\/script");
   }
+  if (!template.includes("___STYLE___")) {
+    throw new Error("Index.template.html missing ___STYLE___ marker");
+  }
+  const style = kind === "apps" ? '<?!= include("Style") ?>' : styleTag();
+  template = template.replace("___STYLE___", function () {
+    return style;
+  });
   // Use a function replacer: bundle contains $' / $& from regex messages,
   // which String.replace would treat as special patterns.
   return template.replace("___BUNDLE___", function () {
@@ -166,11 +187,13 @@ function main() {
   const code = buildCodeGs();
   fs.writeFileSync(path.join(dir, "Code.gs"), code);
   fs.writeFileSync(path.join(dir, "Index.html"), buildIndex("apps"));
+  fs.writeFileSync(path.join(dir, "Style.html"), styleTag() + "\n");
   fs.writeFileSync(path.join(dir, "Index.local.html"), buildIndex("local"));
   console.log(
-    "built Code.gs (%d bytes), Index.html (%d bytes), Index.local.html (%d bytes)",
+    "built Code.gs (%d bytes), Index.html (%d bytes), Style.html (%d bytes), Index.local.html (%d bytes)",
     Buffer.byteLength(code),
     Buffer.byteLength(fs.readFileSync(path.join(dir, "Index.html"))),
+    Buffer.byteLength(fs.readFileSync(path.join(dir, "Style.html"))),
     Buffer.byteLength(fs.readFileSync(path.join(dir, "Index.local.html")))
   );
 }

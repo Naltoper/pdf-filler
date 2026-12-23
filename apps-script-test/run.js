@@ -848,14 +848,16 @@ const Run = (function () {
     return d ? d.status : "pending";
   }
 
-  // keepPending: also write ops with no decision yet (review preview), so the
-  // reviewer still sees every proposed answer on the PDF.
+  // keepPending: review preview. Ops with no decision yet and refused ops are
+  // still written, so the reviewer keeps seeing every proposed answer (a
+  // refused zone is only shown in red). Refused answers are left out of the
+  // validated PDF, which is built without keepPending.
   function applyDecisionOverrides(planOps, decisions, zones, keepPending) {
     var writeOps = [];
     var used = {};
     (planOps || []).forEach(function (op) {
       var d = normalizeDecision(decisions && decisions[op.zone]);
-      if (!d && keepPending) {
+      if ((!d || d.status === "refused") && keepPending) {
         writeOps.push(op);
         used[op.zone] = 1;
         return;
