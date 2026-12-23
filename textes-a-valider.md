@@ -41,7 +41,7 @@ Rien n'est écrit dans l'Apps Script tant que tout n'est pas validé.
 |---|---|---|---|---|
 | C1 | Titre | Ask the skill | Get the answers from Gemini | ✅ |
 | C2 | Étiquette | AI Assistant | AI assistant | ✅ |
-| C3 | Explication | Generate the structured JSON answers from your Airbus Helicopters knowledge base using the detected zone map. | Gemini reads the numbered form and answers each question from the Airbus Helicopters quality documents. | ⏳ |
+| C3 | Explication | Generate the structured JSON answers from your Airbus Helicopters knowledge base using the detected zone map. | Gemini reads the numbered form and answers each question from the Airbus Helicopters quality documents. | ✅ |
 | C4 | Action 1 | Action 1 · Export — Download zones.pdf and zones.txt generated in Step 01. | 1 · Download — Download the two files from step 1 (zones.pdf and zones.txt). | ⏳ |
 | C5 | Action 2 | Action 2 · Generate — Open @pdf-survey-answer and provide both files to generate the answers JSON. | 2 · Ask Gemini — In Gemini, open @pdf-survey-answer and attach both files. It replies with a block of text. | ⏳ |
 | C6 | Action 3 | Action 3 · Import — Copy the skill reply (fenced code block or raw JSON) and paste it into Step 03 below. | 3 · Paste — Copy Gemini's whole reply and paste it in step 3 below. | ⏳ |
