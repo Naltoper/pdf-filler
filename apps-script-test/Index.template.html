@@ -497,6 +497,17 @@
     .sources-status {
       margin-top: 10px;
     }
+    /* Errors: yellow, visible without being alarming. Text stays
+       selectable so it can be copied. */
+    .status.is-error {
+      /* Same yellow as the empty zones on the review preview. */
+      background: rgba(245, 194, 66, 0.34);
+      border-color: #d99b00;
+      border-left: 4px solid #d99b00;
+      color: var(--ah-navy-950);
+      user-select: text;
+    }
+
     .sources-status.is-warn {
       background: var(--warn-bg);
       border-color: var(--warn-border);
@@ -1598,6 +1609,20 @@ background-color 0.15s ease;
 ___BUNDLE___
 </script>
 <script>
+// Any status box whose message is an error gets the dark-yellow error style.
+(function () {
+  var ERROR_RE = /^(Error|Load error|Preview error)\b|\berror\(s\)/;
+  function mark(el) { el.classList.toggle("is-error", ERROR_RE.test(el.textContent || "")); }
+  function watch() {
+    var boxes = document.querySelectorAll(".status");
+    for (var i = 0; i < boxes.length; i++) {
+      mark(boxes[i]);
+      new MutationObserver(mark.bind(null, boxes[i])).observe(boxes[i], {childList: true, characterData: true, subtree: true});
+    }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch);
+  else watch();
+})();
 window.onerror = function (message) {
   var status = document.getElementById("status");
   if (status) status.textContent = "Error: " + message;
