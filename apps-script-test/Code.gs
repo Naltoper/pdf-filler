@@ -1613,6 +1613,7 @@ var ROLE_FR = {value: "la valeur", choice: "la case", option: "l'option", remark
     accepted: {title: "Accepté", popup: [0.05, 0.35, 0.22], fill: [0.86, 0.95, 0.90], border: 1.2},
     edited: {title: "Modifié", popup: [0.12, 0.30, 0.48], fill: [0.88, 0.94, 0.98], border: 1.2},
     manual: {title: "Manuel", popup: [0.40, 0.28, 0.06], fill: [1.0, 0.96, 0.86], border: 1.2},
+    hand: {title: "À la main", popup: [0.36, 0.18, 0.55], fill: [0.95, 0.91, 1.0], border: 1.2},
     refused: {title: "Refusé", popup: [0.58, 0.10, 0.08], fill: [1.0, 0.90, 0.90], border: 1.4}
   };
 
@@ -1978,7 +1979,7 @@ var ROLE_FR = {value: "la valeur", choice: "la case", option: "l'option", remark
     var zones = {};
     zmap.zones.forEach(function (z) { zones[z.id] = z; });
     fit = fit || {};
-    var ops = [], answers = [], used = {}, ignored = {};
+    var ops = [], answers = [], used = {}, ignored = {}, skipped = [];
     data.answers.forEach(function (a, i) {
       var info = {
         index: i, ref: a.ref, label: a.label, context: a.context == null ? null : a.context, type: a.type,
@@ -1988,7 +1989,15 @@ var ROLE_FR = {value: "la valeur", choice: "la case", option: "l'option", remark
       answers.push(info);
       if (a.do_not_fill || a.type === "signature") {
         info.status = "skipped";
-        [a.zone].concat(a.zones || []).forEach(function (zid) { if (zid) ignored[zid] = 1; });
+        var why = a.type === "signature" ? "signature" : "do_not_fill";
+        [a.zone].concat(a.zones || []).forEach(function (zid) {
+          if (!zid) return;
+          // Never written by the filler, but shown in review so the reviewer
+          // knows it is left for them (sign by hand, or type a name if needed).
+          if (!ignored[zid] && zones[zid]) skipped.push({zone: zid, answer: i, why: why});
+          ignored[zid] = 1;
+          info.zones.push(zid);
+        });
         return;
       }
       var writes = writesOf(a);
@@ -2031,7 +2040,10 @@ var ROLE_FR = {value: "la valeur", choice: "la case", option: "l'option", remark
       else if (placed) info.status = "placed";
       else info.status = "already_filled";
     });
-    return {ops: ops, answers: answers, unused: unusedZones(zmap.zones, used, ignored), map_id: zmap.map_id, detector: zmap.detector};
+    // A zone a written answer also uses is not "left for the reviewer".
+    skipped = skipped.filter(function (s) { return !used[s.zone]; });
+    return {ops: ops, answers: answers, unused: unusedZones(zmap.zones, used, ignored), skipped: skipped,
+      map_id: zmap.map_id, detector: zmap.detector};
   }
 
   function unusedZones(zones, used, ignored) {
@@ -2390,6 +2402,18 @@ var ROLE_FR = {value: "la valeur", choice: "la case", option: "l'option", remark
         kind: "empty", text: "", flag: true, overflow: false, answer: -1
       });
     });
+    // Signature / do-not-fill zones: not written, left to the reviewer. Same
+    // behaviour as unfilled zones (click to type or tick), own role/colour.
+    (plan.skipped || []).forEach(function (s) {
+      var z = zones[s.zone];
+      if (!z || !z.page) return;
+      var ans = answers[s.answer] || {};
+      items.push({
+        zone: s.zone, page: z.page, rect: zoneRect(z),
+        ref: ans.ref || "", label: ans.label || "", role: s.why,
+        kind: "empty", text: "", flag: false, overflow: false, answer: s.answer
+      });
+    });
     return items;
   }
 
@@ -2544,6 +2568,22 @@ var ROLE_FR = {value: "la valeur", choice: "la case", option: "l'option", remark
       if (ctx) lines.push(ctx.slice(0, 220));
       // Amber/yellow like the UI "unfilled zone" legend (not red error).
       mark(doc, pages[z.page - 1], expand(zoneRect(z), 3), lines, "check", PDFLib);
+    });
+    (plan.skipped || []).forEach(function (s) {
+      var z = zones[s.zone];
+      if (!z || !z.page) return;
+      var d = normalizeDecision(decisions && decisions[s.zone]);
+      var ans = plan.answers[s.answer] || {};
+      var head = "[" + ans.ref + "] " + String(ans.label || "").slice(0, 70);
+      if (d && (d.status === "edited" || d.status === "accepted")) {
+        var typed = [head, "Zone " + s.zone, "Statut  saisie manuelle"];
+        if (d.op) typed.push("Écriture  " + d.op);
+        if (typeof d.text === "string" && d.text) typed.push(d.text.slice(0, 80));
+        mark(doc, pages[z.page - 1], expand(zoneRect(z), 1.5), typed, "manual", PDFLib);
+        return;
+      }
+      var what = s.why === "signature" ? "Statut  à signer à la main" : "Statut  à remplir à la main (do_not_fill)";
+      mark(doc, pages[z.page - 1], expand(zoneRect(z), 3), [head, "Zone " + s.zone, what], "hand", PDFLib);
     });
   }
 

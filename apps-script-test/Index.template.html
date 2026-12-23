@@ -1396,6 +1396,10 @@ background-color 0.15s ease;
       background: rgba(243, 226, 184, 0.42);
     }
     .zone-layer.is-edit-target { pointer-events: auto; cursor: pointer; }
+    .zone-layer.is-hand {
+      border-color: #7c3aed; border-style: dashed;
+      background: rgba(124, 58, 237, 0.14);
+    }
     .zone-layer.is-yellow-target { cursor: text; }
     .zone-layer.is-yellow-target.is-checkish { cursor: pointer; }
     .zone-layer.is-edit-target:hover { border-color: var(--ah-sky); }
@@ -1574,6 +1578,7 @@ background-color 0.15s ease;
           <div><span class="swatch" style="background:#0b7a4b"></span> Accepted</div>
           <div><span class="swatch" style="background:#2a6f97"></span> Edited</div>
           <div><span class="swatch" style="background:#b4232c"></span> Refused</div>
+          <div><span class="swatch" style="background:#7c3aed"></span> Signature / by hand</div>
         </div>
       </div>
 
@@ -2341,7 +2346,10 @@ bootLibs();
     var mapId = (session.zmap && session.zmap.map_id) || "nomap";
     var known = {};
     var emptyZones = {};
+    // Zones left for the reviewer on purpose (signature, do_not_fill).
+    var handZones = {};
     items.forEach(function (item) {
+      if (item.kind === "empty" && (item.role === "signature" || item.role === "do_not_fill")) handZones[item.zone] = item.role;
       if (item.kind === "empty") emptyZones[item.zone] = 1;
       else known[item.zone] = 1;
     });
@@ -2638,6 +2646,7 @@ bootLibs();
       bits.push(item.zone);
       var isManual = item.role === "manual" || item.kind === "empty";
       if (item.role && item.role !== "value" && !isManual) bits.push(item.role);
+      if (handZones[item.zone]) bits.push(handZones[item.zone] === "signature" ? "signature zone" : "do not fill");
       if (isManual) bits.push("manual fill");
       if (item.flag && !isManual) bits.push("to check");
       meta.textContent = bits.join(" · ");
@@ -2848,8 +2857,10 @@ bootLibs();
       box.setAttribute("aria-label", (isEmpty ? "Manual fill " : "Edit ") + zone);
       var title = document.createElement("p");
       title.className = "edit-hint";
-      title.textContent = (isEmpty ? "Manual fill · " : "Edit · ") + zone +
-        (isEmpty && isCheckish(zone) ? " · checkbox" : "");
+      var titleHead = isEmpty ? "Manual fill · " : "Edit · ";
+      if (handZones[zone] === "signature") titleHead = "Signature (by hand) · ";
+      else if (handZones[zone]) titleHead = "To fill by hand · ";
+      title.textContent = titleHead + zone + (isEmpty && isCheckish(zone) ? " · checkbox" : "");
       box.appendChild(title);
       var opts = {source: isEmpty ? "yellow-zone" : "review-card"};
       if (isEmpty && choice === "edited") {
@@ -3011,7 +3022,8 @@ bootLibs();
         var decision = decisionOf(id);
         var isEmpty = !!emptyZones[id];
         var decided = decision === "accepted" || decision === "refused" || decision === "edited";
-        layers[i].classList.toggle("is-empty", isEmpty && !decided);
+        layers[i].classList.toggle("is-empty", isEmpty && !decided && !handZones[id]);
+        layers[i].classList.toggle("is-hand", !!handZones[id] && !decided);
         layers[i].classList.toggle("is-current", id === zone && !(isEmpty && !decided));
         layers[i].classList.toggle("is-accepted", decision === "accepted");
         layers[i].classList.toggle("is-edited", decision === "edited");
@@ -3290,9 +3302,12 @@ bootLibs();
         if (a.status === "empty") empty += 1;
       });
       var failedWrites = (res.results || []).filter(function (r) { return r.ok === false; }).length;
+      var byHand = (res.plan.skipped || []).length;
+      var signs = (res.plan.skipped || []).filter(function (s) { return s.why === "signature"; }).length;
       status.textContent = placed + " answers written, " + empty + " empty, " +
         res.plan.unused.length + " zones with no answer, " + res.warnings.length + " warning(s)" +
         (failedWrites ? ", " + failedWrites + " not written" : "") +
+        (byHand ? ", " + byHand + " zone(s) left to fill by hand" + (signs ? " (" + signs + " signature)" : "") + " in purple" : "") +
         ". Accept or refuse each written zone, then download the validated PDF.";
     }).catch(function (err) {
       status.textContent = "Error: " + (err && err.message ? err.message : err);
