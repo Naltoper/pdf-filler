@@ -32,4 +32,5 @@ Writes:
 
 ```bash
 node apps-script-test/test-run.js --decisions
+node apps-script-test/test-feedback.js   # feedback-for-gemini.csv merge rules (gem/FEEDBACK.md)
 ```

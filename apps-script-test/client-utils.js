@@ -312,6 +312,134 @@ function clientCoreUtilsFactory(global) {
       notify("PDF libraries ready.");
     });
   }
+  /* ---------- Feedback for Gemini (cumulative CSV) ----------
+   * One row per question. The reviewer loads the current file (the one kept
+   * in the Gemini skill), the app adds this form's changes and writes the new
+   * file. Rules (see gem/FEEDBACK.md):
+   *   changed / filled  -> always replaces the row
+   *   refused           -> replaces a refused row, never a changed/filled one
+   *   accepted          -> never written
+   */
+  var FEEDBACK_COLUMNS = ["question", "correct_answer", "gemini_answer", "status", "updated", "form", "seen"];
+  var FEEDBACK_STATUSES = {changed: 1, refused: 1, filled: 1};
+
+  function feedbackKey(question) {
+    return String(question || "")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  }
+
+  // RFC 4180 reader; also accepts ";" (Excel in French saves that way) and a BOM.
+  function parseCsv(text) {
+    text = String(text || "").replace(/^\uFEFF/, "");
+    var firstLine = text.split(/\r?\n/, 1)[0] || "";
+    var sep = (firstLine.split(";").length > firstLine.split(",").length) ? ";" : ",";
+    var rows = [], row = [], field = "", quoted = false;
+    for (var i = 0; i < text.length; i++) {
+      var c = text.charAt(i);
+      if (quoted) {
+        if (c === '"') {
+          if (text.charAt(i + 1) === '"') { field += '"'; i++; }
+          else quoted = false;
+        } else field += c;
+      } else if (c === '"') quoted = true;
+      else if (c === sep) { row.push(field); field = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && text.charAt(i + 1) === "\n") i++;
+        row.push(field); field = "";
+        rows.push(row); row = [];
+      } else field += c;
+    }
+    if (field !== "" || row.length) { row.push(field); rows.push(row); }
+    return rows.filter(function (r) { return r.some(function (f) { return f.trim() !== ""; }); });
+  }
+
+  function csvField(value) {
+    var s = String(value == null ? "" : value);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  // Returns {rows} or {error}. An empty text is a new, empty file.
+  function feedbackParse(text) {
+    var table = parseCsv(text);
+    if (!table.length) return {error: "This file is empty. Choose the feedback file kept in the Gemini skill."};
+    var head = table[0].map(function (h) { return h.trim().toLowerCase(); });
+    var at = {};
+    FEEDBACK_COLUMNS.forEach(function (name) { at[name] = head.indexOf(name); });
+    var missing = FEEDBACK_COLUMNS.filter(function (name) { return at[name] < 0; });
+    if (missing.length) {
+      return {error: "This is not a feedback file for Gemini (missing column: " + missing.join(", ") + ")."};
+    }
+    var rows = [];
+    for (var i = 1; i < table.length; i++) {
+      var r = {};
+      FEEDBACK_COLUMNS.forEach(function (name) { r[name] = (table[i][at[name]] || "").trim(); });
+      if (!r.question) continue;
+      r.status = r.status.toLowerCase();
+      if (!FEEDBACK_STATUSES[r.status]) continue;
+      r.seen = parseInt(r.seen, 10) || 1;
+      rows.push(r);
+    }
+    return {rows: rows};
+  }
+
+  // entries: [{question, status, correct_answer, gemini_answer}] from this form.
+  function feedbackMerge(oldRows, entries, form, now) {
+    var byKey = {};
+    var order = [];
+    (oldRows || []).forEach(function (r) {
+      var k = feedbackKey(r.question);
+      if (!k) return;
+      if (!byKey[k]) order.push(k);
+      byKey[k] = r;
+    });
+    var summary = {added: 0, updated: 0, kept: 0, unchanged: 0};
+    (entries || []).forEach(function (e) {
+      var k = feedbackKey(e.question);
+      if (!k || !FEEDBACK_STATUSES[e.status]) return;
+      var next = {
+        question: e.question, correct_answer: e.correct_answer || "", gemini_answer: e.gemini_answer || "",
+        status: e.status, updated: now, form: form, seen: 1
+      };
+      var r = byKey[k];
+      if (!r) {
+        byKey[k] = next;
+        order.push(k);
+        summary.added += 1;
+        return;
+      }
+      // The same form loaded twice: nothing new, do not count it again.
+      if (r.form === form && r.status === next.status &&
+          r.correct_answer === next.correct_answer && r.gemini_answer === next.gemini_answer) {
+        summary.unchanged += 1;
+        return;
+      }
+      next.seen = (parseInt(r.seen, 10) || 1) + 1;
+      if (next.status === "refused" && r.status !== "refused") {
+        // A refusal never erases a known good answer.
+        r.seen = next.seen;
+        summary.kept += 1;
+        return;
+      }
+      byKey[k] = next;
+      summary.updated += 1;
+    });
+    var rows = order.map(function (k) { return byKey[k]; });
+    rows.sort(function (a, b) { return feedbackKey(a.question) < feedbackKey(b.question) ? -1 : 1; });
+    return {rows: rows, summary: summary};
+  }
+
+  // UTF-8 BOM so Excel shows accents correctly; Gemini ignores it.
+  function feedbackToCsv(rows) {
+    var lines = [FEEDBACK_COLUMNS.join(",")];
+    (rows || []).forEach(function (r) {
+      lines.push(FEEDBACK_COLUMNS.map(function (name) { return csvField(r[name]); }).join(","));
+    });
+    return "\uFEFF" + lines.join("\r\n") + "\r\n";
+  }
+
   global.PDF_FILLER_CONFIG = PDF_FILLER_CONFIG;
   global.cacheDb = cacheDb;
   global.cachePut = cachePut;
@@ -327,6 +455,10 @@ function clientCoreUtilsFactory(global) {
   global.crc32 = crc32;
   global.buildZip = buildZip;
   global.saveBlob = saveBlob;
+  global.feedbackKey = feedbackKey;
+  global.feedbackParse = feedbackParse;
+  global.feedbackMerge = feedbackMerge;
+  global.feedbackToCsv = feedbackToCsv;
   global.extractJsonText = extractJsonText;
   global.answersData = answersData;
   global.answersZoneMap = answersZoneMap;
