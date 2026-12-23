@@ -24,7 +24,7 @@ Rien n'est écrit dans l'Apps Script tant que tout n'est pas validé.
 | B4 | Zone de dépôt, titre | Drop the blank PDF | Drop the blank PDF here | ✅ |
 | B5 | Zone de dépôt, aide | Drag & drop the file here, or browse from your computer below. Detection starts automatically. | Or choose it below. Use the empty form, not a filled-in or signed copy. | ✅ |
 | B6 | Légende | Checkbox / Text field / Checkbox or text | Box to tick / Space to write / Tick or write | ✅ |
-| B7 | Cadre vide à droite | Previews of zones.pdf and zones.txt will appear here once a blank PDF is loaded. | The numbered form will appear here. You will give it to Gemini in step 2. | ⏳ |
+| B7 | Cadre vide à droite | Previews of zones.pdf and zones.txt will appear here once a blank PDF is loaded. | The numbered form will appear here. You will give it to Gemini in step 2. | ✅ |
 | B8 | Statut au chargement | Loading PDF libraries… | Getting ready… | ⏳ |
 | B9 | Statut prêt | Ready. Drop a PDF. | Ready. Drop the blank PDF. | ⏳ |
 | B10 | Statut pendant le travail | Detecting zones… | Marking the answer spaces… | ⏳ |
