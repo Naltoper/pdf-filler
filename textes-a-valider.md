@@ -54,10 +54,10 @@ Rien n'est écrit dans l'Apps Script tant que tout n'est pas validé.
 | D1 | Titre | Fill the form | Check the answers | ✅ |
 | D2 | Étiquette | Validation & Fill | Your review | ✅ |
 | D3 | Explication | The blank PDF and zones.json are linked automatically from Step 01. Paste the @pdf-survey-answer reply below to validate and open the interactive review cockpit. | Paste Gemini's reply. The form is filled in right away, then you check each answer before downloading the final PDF. | ✅ |
-| D4 | Libellé de la case | Paste the @pdf-survey-answer reply | Gemini's reply (@pdf-survey-answer) | ⏳ |
-| D5 | Texte grisé dans la case | Paste the @pdf-survey-answer reply here. Markdown code blocks (```json ... ```) are automatically parsed. | Paste Gemini's whole reply here. | ⏳ |
-| D6 | Statut prêt | Ready. Paste the @pdf-survey-answer reply. | Ready. Paste Gemini's reply. | ⏳ |
-| D7 | Statut pendant le remplissage | Reading the files… / Filling… | Filling in the form… | ⏳ |
+| D4 | Libellé de la case | Paste the @pdf-survey-answer reply | Gemini's reply (@pdf-survey-answer) | ✅ |
+| D5 | Texte grisé dans la case | Paste the @pdf-survey-answer reply here. Markdown code blocks (```json ... ```) are automatically parsed. | Paste Gemini's whole reply here. | ✅ |
+| D6 | Statut prêt | Ready. Paste the @pdf-survey-answer reply. | Ready. Paste Gemini's reply. | ✅ |
+| D7 | Statut pendant le remplissage | Reading the files… / Filling… | Filling in the form… | ✅ |
 | D8 | Statut terminé | 139 answers written, 3 empty, 374 zones with no answer, 3 warning(s), 2 zone(s) left to fill by hand (2 signature) in purple. Accept or refuse each written zone, then download the validated PDF. | 139 answers filled in. Check each one below (accept, refuse or edit), then download the validated PDF. Also: 2 to sign by hand (purple). Empty spaces are in yellow: click one to fill it yourself. | ⏳ |
 | D9 | Statut si la réponse est coupée | This reply is not valid JSON. Copy the @pdf-survey-answer code block and paste it again. | This reply looks incomplete. In Gemini, copy the whole reply again and paste it here. | ⏳ |
 | D10 | Statut si ce n'est pas la bonne réponse | This JSON has no answers list. Paste the @pdf-survey-answer reply. | This is not a reply from @pdf-survey-answer. Paste the reply from that one. | ⏳ |
