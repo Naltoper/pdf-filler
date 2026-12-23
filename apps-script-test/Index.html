@@ -1909,8 +1909,8 @@ bootLibs();
       saveBlob(session.fullFill || session.filled, session.stem + "-filled-not-validated.pdf", "application/pdf");
     };
     btnFeedback.onclick = function () {
-      var name = session.stem + "-feedback-for-gemini.md";
-      saveBlob(new TextEncoder().encode(feedbackMarkdown()), name, "text/markdown");
+      var name = session.stem + "-feedback-for-gemini.txt";
+      saveBlob(new TextEncoder().encode(feedbackMarkdown()), name, "text/plain");
       status.textContent = "Downloaded " + name + ".";
     };
     btnAcceptAll.onclick = function () { decideAllRemaining("accepted"); };
