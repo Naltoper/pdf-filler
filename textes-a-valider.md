@@ -51,8 +51,8 @@ Rien n'est écrit dans l'Apps Script tant que tout n'est pas validé.
 
 | # | Où | Avant | Proposé | Statut |
 |---|---|---|---|---|
-| D1 | Titre | Fill the form | Check the answers | ⏳ |
-| D2 | Étiquette | Validation & Fill | Your review | ⏳ |
+| D1 | Titre | Fill the form | Check the answers | ✅ |
+| D2 | Étiquette | Validation & Fill | Your review | ✅ |
 | D3 | Explication | The blank PDF and zones.json are linked automatically from Step 01. Paste the @pdf-survey-answer reply below to validate and open the interactive review cockpit. | Paste Gemini's reply. The form is filled in right away, then you check each answer before downloading the final PDF. | ⏳ |
 | D4 | Libellé de la case | Paste the @pdf-survey-answer reply | Gemini's reply (@pdf-survey-answer) | ⏳ |
 | D5 | Texte grisé dans la case | Paste the @pdf-survey-answer reply here. Markdown code blocks (```json ... ```) are automatically parsed. | Paste Gemini's whole reply here. | ⏳ |
