@@ -1095,8 +1095,8 @@ bootLibs();
       if (layer && layer.scrollIntoView) layer.scrollIntoView({block: "center", behavior: "smooth"});
     }
     // Feedback for Gemini: only what teaches it something (changed, refused,
-    // filled by the reviewer). Questions are named by their text, not by zone
-    // ids, so the file stays useful on other forms.
+    // filled by the reviewer). Questions are named by their text only (no
+    // question number, no zone id), so the file stays useful on other forms.
     function feedbackMarkdown() {
       var data = session.answers || {};
       if (typeof data === "string") { try { data = JSON.parse(data); } catch (e) { data = {}; } }
@@ -1105,7 +1105,6 @@ bootLibs();
       function quote(text) { return "\"" + oneLine(text).replace(/"/g, "'") + "\""; }
       function question(item) {
         var a = typeof item.answer === "number" && item.answer >= 0 ? (list[item.answer] || {}) : {};
-        var ref = oneLine(a.ref || item.ref);
         var label = oneLine(a.label || item.label).replace(/\s*:$/, "");
         if (a.context) label += " (" + oneLine(a.context) + ")";
         if (!label) {
@@ -1113,7 +1112,7 @@ bootLibs();
           label = oneLine(ctx.row || ctx.left || ctx.above || ctx.tooltip || ctx.field_name || "").replace(/\s*:$/, "");
           if (ctx.col && ctx.col !== label) label += (label ? " · " : "") + oneLine(ctx.col).replace(/\s*:$/, "");
         }
-        return quote((ref ? ref + " " : "") + (label || "unlabelled space"));
+        return quote(label || "unlabelled space");
       }
       // What a zone holds: text, or a tick in a named box.
       function shown(item, op, text) {
